@@ -1,0 +1,1174 @@
+{
+ "about": {
+  "model": "muse-glimmer",
+  "begun": "2026-12-28T09:02:52Z",
+  "quiet": true,
+  "passes": 2,
+  "answer": 500,
+  "turn_context": 30000,
+  "chat_context": 4000,
+  "chat_temperature": 1,
+  "effort": "low",
+  "servers": 1,
+  "words": ""
+ },
+ "figures": [
+  {
+   "name": "read 1000",
+   "pass": 1,
+   "utc": "2026-12-28T09:03:19Z",
+   "values": {
+    "tokens": 1161,
+    "first_s": 0.59928144600417,
+    "read_per_s": 1937.320115183278
+   },
+   "cards": {
+    "watts": 193,
+    "mhz": 1144,
+    "hottest_c": 56.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 11.0,
+   "tells_cached": true
+  },
+  {
+   "name": "read 8000",
+   "pass": 1,
+   "utc": "2026-12-28T09:03:22Z",
+   "values": {
+    "tokens": 8152,
+    "first_s": 3.1027785959959147,
+    "read_per_s": 2627.3224942701436
+   },
+   "cards": {
+    "watts": 188,
+    "mhz": 1080,
+    "hottest_c": 56.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 11.0,
+   "tells_cached": true
+  },
+  {
+   "name": "read 30000",
+   "pass": 1,
+   "utc": "2026-12-28T09:03:35Z",
+   "values": {
+    "tokens": 29998,
+    "first_s": 12.111195640994993,
+    "read_per_s": 2476.8817950938096
+   },
+   "cards": {
+    "watts": 195,
+    "mhz": 1087,
+    "hottest_c": 57.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 10.7,
+   "tells_cached": true
+  },
+  {
+   "name": "read 120000",
+   "pass": 1,
+   "utc": "2026-12-28T09:04:33Z",
+   "values": {
+    "tokens": 119843,
+    "first_s": 57.96662991600169,
+    "read_per_s": 2067.448119265552
+   },
+   "cards": {
+    "watts": 193,
+    "mhz": 1106,
+    "hottest_c": 58.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 10.5,
+   "tells_cached": true
+  },
+  {
+   "name": "turn 900",
+   "pass": 1,
+   "utc": "2026-12-28T09:04:46Z",
+   "values": {
+    "tokens": 976,
+    "chat_tokens": 31119,
+    "first_s": 0.5191179320027004
+   },
+   "cards": {
+    "watts": 195,
+    "mhz": 1101,
+    "hottest_c": 58.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 10.3,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 1000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:04:50Z",
+   "values": {
+    "prompt_tokens": 1167,
+    "tokens": 500,
+    "write_per_s": 152.02289167918283,
+    "finish": "length",
+    "answer": "a7b8d4c87661",
+    "ms_a_round": 16.169460083716697,
+    "kept_a_round": 2.4630541871921183
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1240,
+    "hottest_c": 57.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 10.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 1000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:04:54Z",
+   "values": {
+    "prompt_tokens": 1176,
+    "tokens": 500,
+    "write_per_s": 136.7208262474105,
+    "finish": "length",
+    "answer": "10afc514c3bd",
+    "ms_a_round": 16.14943869468994,
+    "kept_a_round": 2.2123893805309733
+   },
+   "cards": {
+    "watts": 193,
+    "mhz": 1255,
+    "hottest_c": 57.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 10.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 1000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:04:58Z",
+   "values": {
+    "prompt_tokens": 1174,
+    "tokens": 500,
+    "write_per_s": 186.4848636420965,
+    "finish": "length",
+    "answer": "bb4132df27e3",
+    "ms_a_round": 16.517409796281832,
+    "kept_a_round": 3.0864197530864197
+   },
+   "cards": {
+    "watts": 192,
+    "mhz": 1247,
+    "hottest_c": 57.0,
+    "fullest_mib": 28570.0
+   },
+   "load": 10.0,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 1000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:01Z",
+   "values": {
+    "prompt_tokens": 1176,
+    "tokens": 500,
+    "write_per_s": 165.43501908449088,
+    "finish": "length",
+    "answer": "a6e4c72c4df9",
+    "ms_a_round": 16.57302218678364,
+    "kept_a_round": 2.7472527472527473
+   },
+   "cards": {
+    "watts": 186,
+    "mhz": 1241,
+    "hottest_c": 57.0,
+    "fullest_mib": 28572.0
+   },
+   "load": 10.0,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 1000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:04Z",
+   "values": {
+    "prompt_tokens": 1178,
+    "tokens": 500,
+    "write_per_s": 207.61155285677535,
+    "finish": "length",
+    "answer": "d11283c54832",
+    "ms_a_round": 16.69116063193441,
+    "kept_a_round": 3.4722222222222223
+   },
+   "cards": {
+    "watts": 177,
+    "mhz": 1267,
+    "hottest_c": 57.0,
+    "fullest_mib": 28572.0
+   },
+   "load": 10.0,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 1000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:07Z",
+   "values": {
+    "prompt_tokens": 1181,
+    "tokens": 500,
+    "write_per_s": 192.637994752962,
+    "finish": "length",
+    "answer": "905ae815b9e1",
+    "ms_a_round": 16.60481335896363,
+    "kept_a_round": 3.2051282051282053
+   },
+   "cards": {
+    "watts": 205,
+    "mhz": 1240,
+    "hottest_c": 57.0,
+    "fullest_mib": 28572.0
+   },
+   "load": 10.2,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 1000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:10Z",
+   "values": {
+    "prompt_tokens": 1232,
+    "tokens": 500,
+    "write_per_s": 268.54205488011206,
+    "finish": "length",
+    "answer": "dd065dc3c95c",
+    "ms_a_round": 16.590910294650843,
+    "kept_a_round": 4.464285714285714
+   },
+   "cards": {
+    "watts": 197,
+    "mhz": 1267,
+    "hottest_c": 57.0,
+    "fullest_mib": 28572.0
+   },
+   "load": 10.2,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 1000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:12Z",
+   "values": {
+    "prompt_tokens": 1229,
+    "tokens": 500,
+    "write_per_s": 265.83821024410815,
+    "finish": "length",
+    "answer": "00764ce70e70",
+    "ms_a_round": 16.759656705354637,
+    "kept_a_round": 4.464285714285714
+   },
+   "cards": {
+    "watts": 195,
+    "mhz": 1204,
+    "hottest_c": 58.0,
+    "fullest_mib": 28574.0
+   },
+   "load": 10.2,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 30000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:28Z",
+   "values": {
+    "prompt_tokens": 30083,
+    "tokens": 500,
+    "write_per_s": 138.3777034040502,
+    "finish": "length",
+    "answer": "b64dc0418466",
+    "ms_a_round": 16.85080503270103,
+    "kept_a_round": 2.336448598130841
+   },
+   "cards": {
+    "watts": 188,
+    "mhz": 1128,
+    "hottest_c": 58.0,
+    "fullest_mib": 28574.0
+   },
+   "load": 9.3,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 30000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:44Z",
+   "values": {
+    "prompt_tokens": 30102,
+    "tokens": 500,
+    "write_per_s": 132.69665944177524,
+    "finish": "length",
+    "answer": "bd256861d9d9",
+    "ms_a_round": 17.092983559070323,
+    "kept_a_round": 2.272727272727273
+   },
+   "cards": {
+    "watts": 193,
+    "mhz": 1131,
+    "hottest_c": 58.0,
+    "fullest_mib": 28574.0
+   },
+   "load": 8.2,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 30000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:05:59Z",
+   "values": {
+    "prompt_tokens": 30007,
+    "tokens": 500,
+    "write_per_s": 165.38192737894855,
+    "finish": "length",
+    "answer": "f6184434c0e9",
+    "ms_a_round": 17.340565183902115,
+    "kept_a_round": 2.8735632183908044
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1121,
+    "hottest_c": 58.0,
+    "fullest_mib": 28574.0
+   },
+   "load": 8.4,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 30000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:06:15Z",
+   "values": {
+    "prompt_tokens": 30157,
+    "tokens": 500,
+    "write_per_s": 148.46865420793839,
+    "finish": "length",
+    "answer": "5fc83f30410b",
+    "ms_a_round": 17.414397953376426,
+    "kept_a_round": 2.5906735751295336
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1120,
+    "hottest_c": 58.0,
+    "fullest_mib": 28576.0
+   },
+   "load": 7.5,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 30000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:06:30Z",
+   "values": {
+    "prompt_tokens": 30141,
+    "tokens": 500,
+    "write_per_s": 179.4275428464225,
+    "finish": "length",
+    "answer": "1f36d573635d",
+    "ms_a_round": 17.38166811251176,
+    "kept_a_round": 3.125
+   },
+   "cards": {
+    "watts": 189,
+    "mhz": 1132,
+    "hottest_c": 58.0,
+    "fullest_mib": 28576.0
+   },
+   "load": 6.7,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 30000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:06:45Z",
+   "values": {
+    "prompt_tokens": 30067,
+    "tokens": 500,
+    "write_per_s": 188.2974907210595,
+    "finish": "length",
+    "answer": "c3e41fb0ff2c",
+    "ms_a_round": 17.55007859602777,
+    "kept_a_round": 3.3112582781456954
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1117,
+    "hottest_c": 58.0,
+    "fullest_mib": 28576.0
+   },
+   "load": 6.2,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 30000 0",
+   "pass": 1,
+   "utc": "2026-12-28T09:06:59Z",
+   "values": {
+    "prompt_tokens": 30162,
+    "tokens": 500,
+    "write_per_s": 231.45263193186125,
+    "finish": "length",
+    "answer": "43626bfba8b3",
+    "ms_a_round": 17.386683032283702,
+    "kept_a_round": 4.032258064516129
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1108,
+    "hottest_c": 58.0,
+    "fullest_mib": 28576.0
+   },
+   "load": 5.6,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 30000 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:07:14Z",
+   "values": {
+    "prompt_tokens": 30207,
+    "tokens": 500,
+    "write_per_s": 246.45537836308281,
+    "finish": "length",
+    "answer": "52a0050e9658",
+    "ms_a_round": 17.60615030437728,
+    "kept_a_round": 4.3478260869565215
+   },
+   "cards": {
+    "watts": 191,
+    "mhz": 1114,
+    "hottest_c": 58.0,
+    "fullest_mib": 28578.0
+   },
+   "load": 5.3,
+   "tells_cached": true
+  },
+  {
+   "name": "quote 1000",
+   "pass": 1,
+   "utc": "2026-12-28T09:07:15Z",
+   "values": {
+    "prompt_tokens": 1403,
+    "tokens": 467,
+    "write_per_s": 572.0688185037918,
+    "finish": "stop",
+    "answer": "561b96371dcb",
+    "ms_a_round": 16.970568958337633,
+    "kept_a_round": 9.729166666666666
+   },
+   "cards": {
+    "watts": 198,
+    "mhz": 1194,
+    "hottest_c": 58.0,
+    "fullest_mib": 28578.0
+   },
+   "load": 5.3,
+   "tells_cached": true
+  },
+  {
+   "name": "quote 30000",
+   "pass": 1,
+   "utc": "2026-12-28T09:07:28Z",
+   "values": {
+    "prompt_tokens": 30365,
+    "tokens": 467,
+    "write_per_s": 569.149596643195,
+    "finish": "stop",
+    "answer": "561b96371dcb",
+    "ms_a_round": 18.19478677773279,
+    "kept_a_round": 10.377777777777778
+   },
+   "cards": {
+    "watts": 195,
+    "mhz": 1102,
+    "hottest_c": 58.0,
+    "fullest_mib": 28578.0
+   },
+   "load": 5.0,
+   "tells_cached": true
+  },
+  {
+   "name": "together 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:07:34Z",
+   "values": {
+    "write_per_s": 134.14074228539076,
+    "slowest_per_s": 134.14074228539076,
+    "fastest_per_s": 134.14074228539076,
+    "first_s": 0.03879580899956636
+   },
+   "cards": {
+    "watts": 197,
+    "mhz": 1214,
+    "hottest_c": 58.0,
+    "fullest_mib": 28580.0
+   },
+   "load": 4.7,
+   "tells_cached": true
+  },
+  {
+   "name": "together 2",
+   "pass": 1,
+   "utc": "2026-12-28T09:07:42Z",
+   "values": {
+    "write_per_s": 224.02612078587032,
+    "slowest_per_s": 102.20902725844512,
+    "fastest_per_s": 121.81709352742521,
+    "first_s": 0.06467856099334313
+   },
+   "cards": {
+    "watts": 195,
+    "mhz": 1177,
+    "hottest_c": 58.0,
+    "fullest_mib": 28580.0
+   },
+   "load": 4.6,
+   "tells_cached": true
+  },
+  {
+   "name": "together 4",
+   "pass": 1,
+   "utc": "2026-12-28T09:07:54Z",
+   "values": {
+    "write_per_s": 393.4321400054363,
+    "slowest_per_s": 86.89772490770183,
+    "fastest_per_s": 112.17445417524604,
+    "first_s": 0.10488875299779465
+   },
+   "cards": {
+    "watts": 198,
+    "mhz": 1153,
+    "hottest_c": 58.0,
+    "fullest_mib": 28598.0
+   },
+   "load": 4.2,
+   "tells_cached": true
+  },
+  {
+   "name": "together 8",
+   "pass": 1,
+   "utc": "2026-12-28T09:08:14Z",
+   "values": {
+    "write_per_s": 625.2855984758373,
+    "slowest_per_s": 67.85401153336035,
+    "fastest_per_s": 90.10815990860196,
+    "first_s": 0.2679556639996008
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1137,
+    "hottest_c": 58.0,
+    "fullest_mib": 28628.0
+   },
+   "load": 4.2,
+   "tells_cached": true
+  },
+  {
+   "name": "together 16",
+   "pass": 1,
+   "utc": "2026-12-28T09:08:51Z",
+   "values": {
+    "write_per_s": 793.288589334059,
+    "slowest_per_s": 44.090392883658694,
+    "fastest_per_s": 56.21233295634791,
+    "first_s": 0.3440891689970158
+   },
+   "cards": {
+    "watts": 198,
+    "mhz": 1124,
+    "hottest_c": 58.0,
+    "fullest_mib": 28686.0
+   },
+   "load": 4.1,
+   "tells_cached": true
+  },
+  {
+   "name": "together 16",
+   "pass": 2,
+   "utc": "2026-12-28T09:09:28Z",
+   "values": {
+    "write_per_s": 808.8839143967197,
+    "slowest_per_s": 44.959857466918116,
+    "fastest_per_s": 58.66105050703516,
+    "first_s": 0.2561350389951258
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1133,
+    "hottest_c": 58.0,
+    "fullest_mib": 28720.0
+   },
+   "load": 3.7,
+   "tells_cached": true
+  },
+  {
+   "name": "together 8",
+   "pass": 2,
+   "utc": "2026-12-28T09:09:47Z",
+   "values": {
+    "write_per_s": 616.382896720478,
+    "slowest_per_s": 69.39767856426782,
+    "fastest_per_s": 87.62766582628497,
+    "first_s": 0.14257766000082484
+   },
+   "cards": {
+    "watts": 198,
+    "mhz": 1139,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.4,
+   "tells_cached": true
+  },
+  {
+   "name": "together 4",
+   "pass": 2,
+   "utc": "2026-12-28T09:09:59Z",
+   "values": {
+    "write_per_s": 414.0978312274967,
+    "slowest_per_s": 88.67137519002962,
+    "fastest_per_s": 123.25557270977676,
+    "first_s": 0.07296078999934252
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1158,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.2,
+   "tells_cached": true
+  },
+  {
+   "name": "together 2",
+   "pass": 2,
+   "utc": "2026-12-28T09:10:07Z",
+   "values": {
+    "write_per_s": 227.69642707757416,
+    "slowest_per_s": 107.29371959224198,
+    "fastest_per_s": 120.40270748533217,
+    "first_s": 0.06751176599937025
+   },
+   "cards": {
+    "watts": 190,
+    "mhz": 1189,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.2,
+   "tells_cached": true
+  },
+  {
+   "name": "together 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:10:13Z",
+   "values": {
+    "write_per_s": 130.63913807614873,
+    "slowest_per_s": 130.63913807614873,
+    "fastest_per_s": 130.63913807614873,
+    "first_s": 0.03622131599695422
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1216,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.2,
+   "tells_cached": true
+  },
+  {
+   "name": "quote 30000",
+   "pass": 2,
+   "utc": "2026-12-28T09:10:26Z",
+   "values": {
+    "prompt_tokens": 30143,
+    "tokens": 472,
+    "write_per_s": 547.0773294992428,
+    "finish": "stop",
+    "answer": "a9fd3e40f194",
+    "ms_a_round": 18.317842936239877,
+    "kept_a_round": 10.042553191489361
+   },
+   "cards": {
+    "watts": 197,
+    "mhz": 1099,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.3,
+   "tells_cached": true
+  },
+  {
+   "name": "quote 1000",
+   "pass": 2,
+   "utc": "2026-12-28T09:10:27Z",
+   "values": {
+    "prompt_tokens": 1393,
+    "tokens": 467,
+    "write_per_s": 571.2397148861406,
+    "finish": "stop",
+    "answer": "561b96371dcb",
+    "ms_a_round": 16.995200229151425,
+    "kept_a_round": 9.729166666666666
+   },
+   "cards": {
+    "watts": 191,
+    "mhz": 1256,
+    "hottest_c": 57.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.2,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 30000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:10:41Z",
+   "values": {
+    "prompt_tokens": 30022,
+    "tokens": 500,
+    "write_per_s": 237.96297516683325,
+    "finish": "length",
+    "answer": "882bdc45747a",
+    "ms_a_round": 17.621553554642308,
+    "kept_a_round": 4.201680672268908
+   },
+   "cards": {
+    "watts": 192,
+    "mhz": 1104,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.3,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 30000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:10:56Z",
+   "values": {
+    "prompt_tokens": 30060,
+    "tokens": 500,
+    "write_per_s": 262.0354114254129,
+    "finish": "length",
+    "answer": "5ba0f290a48e",
+    "ms_a_round": 17.470851082580673,
+    "kept_a_round": 4.587155963302752
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1106,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.4,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 30000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:11:11Z",
+   "values": {
+    "prompt_tokens": 30137,
+    "tokens": 500,
+    "write_per_s": 164.61421332975345,
+    "finish": "length",
+    "answer": "c3d12624b22a",
+    "ms_a_round": 17.52213861269579,
+    "kept_a_round": 2.8901734104046244
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1115,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.3,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 30000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:11:25Z",
+   "values": {
+    "prompt_tokens": 30165,
+    "tokens": 500,
+    "write_per_s": 214.88382736291229,
+    "finish": "length",
+    "answer": "5bf3634cb133",
+    "ms_a_round": 17.592310583330057,
+    "kept_a_round": 3.787878787878788
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1113,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.3,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 30000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:11:41Z",
+   "values": {
+    "prompt_tokens": 30094,
+    "tokens": 500,
+    "write_per_s": 154.46490807493464,
+    "finish": "length",
+    "answer": "1a9ed65c32fe",
+    "ms_a_round": 17.46220116214858,
+    "kept_a_round": 2.7027027027027026
+   },
+   "cards": {
+    "watts": 193,
+    "mhz": 1120,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.3,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 30000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:11:56Z",
+   "values": {
+    "prompt_tokens": 30042,
+    "tokens": 500,
+    "write_per_s": 162.52377094181114,
+    "finish": "length",
+    "answer": "de030420682e",
+    "ms_a_round": 17.445000545442532,
+    "kept_a_round": 2.840909090909091
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1120,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.5,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 30000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:12Z",
+   "values": {
+    "prompt_tokens": 30057,
+    "tokens": 500,
+    "write_per_s": 127.76758276380227,
+    "finish": "length",
+    "answer": "ba63f18e4c93",
+    "ms_a_round": 16.834176732776665,
+    "kept_a_round": 2.1551724137931036
+   },
+   "cards": {
+    "watts": 195,
+    "mhz": 1129,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.2,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 30000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:28Z",
+   "values": {
+    "prompt_tokens": 30104,
+    "tokens": 500,
+    "write_per_s": 141.82227146701982,
+    "finish": "length",
+    "answer": "a8709e587125",
+    "ms_a_round": 16.915809038472126,
+    "kept_a_round": 2.4038461538461537
+   },
+   "cards": {
+    "watts": 192,
+    "mhz": 1119,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 1000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:30Z",
+   "values": {
+    "prompt_tokens": 1227,
+    "tokens": 500,
+    "write_per_s": 260.82346952639585,
+    "finish": "length",
+    "answer": "a18b3762a172",
+    "ms_a_round": 16.636272965242032,
+    "kept_a_round": 4.3478260869565215
+   },
+   "cards": {
+    "watts": 197,
+    "mhz": 1221,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write reasoning 1000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:33Z",
+   "values": {
+    "prompt_tokens": 1231,
+    "tokens": 500,
+    "write_per_s": 247.90110517625553,
+    "finish": "length",
+    "answer": "0484204636a2",
+    "ms_a_round": 16.7741621417008,
+    "kept_a_round": 4.166666666666667
+   },
+   "cards": {
+    "watts": 197,
+    "mhz": 1263,
+    "hottest_c": 57.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 1000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:36Z",
+   "values": {
+    "prompt_tokens": 1176,
+    "tokens": 500,
+    "write_per_s": 214.77333842737806,
+    "finish": "length",
+    "answer": "c635ab725fbf",
+    "ms_a_round": 16.71496138133472,
+    "kept_a_round": 3.597122302158273
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1231,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write code 1000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:39Z",
+   "values": {
+    "prompt_tokens": 1178,
+    "tokens": 500,
+    "write_per_s": 213.5276701808405,
+    "finish": "length",
+    "answer": "1053bb39073a",
+    "ms_a_round": 16.692383292840013,
+    "kept_a_round": 3.5714285714285716
+   },
+   "cards": {
+    "watts": 198,
+    "mhz": 1230,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 1000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:42Z",
+   "values": {
+    "prompt_tokens": 1169,
+    "tokens": 500,
+    "write_per_s": 177.76213597626702,
+    "finish": "length",
+    "answer": "f798fb2f7d7b",
+    "ms_a_round": 16.70905943453926,
+    "kept_a_round": 2.9761904761904763
+   },
+   "cards": {
+    "watts": 186,
+    "mhz": 1232,
+    "hottest_c": 57.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write law 1000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:46Z",
+   "values": {
+    "prompt_tokens": 1173,
+    "tokens": 500,
+    "write_per_s": 170.5072938573087,
+    "finish": "length",
+    "answer": "261ef92cc3d2",
+    "ms_a_round": 16.441354050594995,
+    "kept_a_round": 2.808988764044944
+   },
+   "cards": {
+    "watts": 195,
+    "mhz": 1224,
+    "hottest_c": 57.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 1000 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:49Z",
+   "values": {
+    "prompt_tokens": 1176,
+    "tokens": 500,
+    "write_per_s": 150.4356205415895,
+    "finish": "length",
+    "answer": "9ec53dc71eb2",
+    "ms_a_round": 16.180651448773528,
+    "kept_a_round": 2.4390243902439024
+   },
+   "cards": {
+    "watts": 198,
+    "mhz": 1250,
+    "hottest_c": 57.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "write prose 1000 0",
+   "pass": 2,
+   "utc": "2026-12-28T09:12:53Z",
+   "values": {
+    "prompt_tokens": 1175,
+    "tokens": 500,
+    "write_per_s": 152.83191545502865,
+    "finish": "length",
+    "answer": "2f51292357ed",
+    "ms_a_round": 16.16348929703668,
+    "kept_a_round": 2.4752475247524752
+   },
+   "cards": {
+    "watts": 193,
+    "mhz": 1252,
+    "hottest_c": 57.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.1,
+   "tells_cached": true
+  },
+  {
+   "name": "turn 900",
+   "pass": 2,
+   "utc": "2026-12-28T09:13:06Z",
+   "values": {
+    "tokens": 980,
+    "chat_tokens": 31016,
+    "first_s": 0.5318990209998447
+   },
+   "cards": {
+    "watts": 200,
+    "mhz": 1115,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.3,
+   "tells_cached": true
+  },
+  {
+   "name": "read 120000",
+   "pass": 2,
+   "utc": "2026-12-28T09:14:05Z",
+   "values": {
+    "tokens": 119848,
+    "first_s": 57.84464179399947,
+    "read_per_s": 2071.8945831977207
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1104,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.8,
+   "tells_cached": true
+  },
+  {
+   "name": "read 30000",
+   "pass": 2,
+   "utc": "2026-12-28T09:14:17Z",
+   "values": {
+    "tokens": 29988,
+    "first_s": 12.078265486998134,
+    "read_per_s": 2482.806826218642
+   },
+   "cards": {
+    "watts": 196,
+    "mhz": 1094,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.7,
+   "tells_cached": true
+  },
+  {
+   "name": "read 8000",
+   "pass": 2,
+   "utc": "2026-12-28T09:14:20Z",
+   "values": {
+    "tokens": 8149,
+    "first_s": 3.0963340689995675,
+    "read_per_s": 2631.8219605525187
+   },
+   "cards": {
+    "watts": 194,
+    "mhz": 1081,
+    "hottest_c": 58.0,
+    "fullest_mib": 28742.0
+   },
+   "load": 3.7,
+   "tells_cached": true
+  },
+  {
+   "name": "read 1000",
+   "pass": 2,
+   "utc": "2026-12-28T09:14:21Z",
+   "values": {
+    "tokens": 1160,
+    "first_s": 0.45322010800009593,
+    "read_per_s": 2559.462785353192
+   },
+   "cards": {},
+   "load": 3.7,
+   "tells_cached": true
+  }
+ ]
+}

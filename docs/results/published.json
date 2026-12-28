@@ -1,0 +1,17 @@
+{
+ "about": "What others publish for this model with 1CatRT v2.1.0 on V100-SXM2 cards of 32 GB, in NVFP4 with Meta's drafter. Not measured by us. Neither source states a power limit.",
+ "looked_up": "2026-12-28",
+ "sources": {
+  "1cat": "https://1catai.com/results/2.1.0/ and the README of https://github.com/1CatAI/1CatRT",
+  "contributor": "https://github.com/1CatAI/1CatRT/issues/2177 (Jozkah): 1,530 MHz, memory 877 MHz, temperature 1, answers of 400 tokens"
+ },
+ "figures": {
+  "1cat": {
+   "4": {"power limit": null, "memory of a chat": "INT8", "room": 3860000, "read 8000": 5580, "one chat": 530, "one chat of 8000": 468, "together 4": 1222, "together 8": 1355, "together 16": 2031},
+   "2": {"power limit": null, "memory of a chat": "INT8", "room": 2000000, "read 8000": 2910, "one chat": 289, "together 4": 730, "together 8": 786}
+  },
+  "contributor": {
+   "4": {"power limit": null, "memory of a chat": "INT8", "read 24000": 5554, "one chat": 209, "together 4": 603, "together 8": 936, "together 16": 1383}
+  }
+ }
+}

@@ -1,0 +1,207 @@
+{
+ "about": {
+  "model": "muse-glimmer",
+  "begun": "2026-12-28T09:33:36Z",
+  "quiet": true,
+  "passes": 2,
+  "answer": 500,
+  "turn_context": 30000,
+  "chat_context": 4000,
+  "chat_temperature": 1,
+  "effort": "low",
+  "servers": 2,
+  "words": ""
+ },
+ "figures": [
+  {
+   "name": "together 1",
+   "pass": 1,
+   "utc": "2026-12-28T09:33:52Z",
+   "values": {
+    "write_per_s": 247.66716588648313,
+    "slowest_per_s": 247.66716588648313,
+    "fastest_per_s": 247.66716588648313,
+    "first_s": 0.0282930889952695
+   },
+   "cards": {
+    "watts": 125,
+    "mhz": 1294,
+    "hottest_c": 53.0,
+    "fullest_mib": 28730.0
+   },
+   "load": 10.1,
+   "tells_cached": true
+  },
+  {
+   "name": "together 2",
+   "pass": 1,
+   "utc": "2026-12-28T09:33:56Z",
+   "values": {
+    "write_per_s": 535.0454463040692,
+    "slowest_per_s": 249.10481414400536,
+    "fastest_per_s": 285.9406321600638,
+    "first_s": 0.058740679000038654
+   },
+   "cards": {
+    "watts": 138,
+    "mhz": 1281,
+    "hottest_c": 53.0,
+    "fullest_mib": 28730.0
+   },
+   "load": 10.1,
+   "tells_cached": true
+  },
+  {
+   "name": "together 4",
+   "pass": 1,
+   "utc": "2026-12-28T09:34:02Z",
+   "values": {
+    "write_per_s": 932.808392784094,
+    "slowest_per_s": 193.22237589350516,
+    "fastest_per_s": 286.91769425764556,
+    "first_s": 0.06080733399721794
+   },
+   "cards": {
+    "watts": 147,
+    "mhz": 1274,
+    "hottest_c": 51.0,
+    "fullest_mib": 28730.0
+   },
+   "load": 10.2,
+   "tells_cached": true
+  },
+  {
+   "name": "together 8",
+   "pass": 1,
+   "utc": "2026-12-28T09:34:13Z",
+   "values": {
+    "write_per_s": 1314.691883631828,
+    "slowest_per_s": 140.7721763098028,
+    "fastest_per_s": 195.67054643448833,
+    "first_s": 0.08732602499367204
+   },
+   "cards": {
+    "watts": 138,
+    "mhz": 1267,
+    "hottest_c": 52.0,
+    "fullest_mib": 28744.0
+   },
+   "load": 10.4,
+   "tells_cached": true
+  },
+  {
+   "name": "together 16",
+   "pass": 1,
+   "utc": "2026-12-28T09:34:31Z",
+   "values": {
+    "write_per_s": 1954.7561096987245,
+    "slowest_per_s": 105.27711101501544,
+    "fastest_per_s": 151.99085534047745,
+    "first_s": 0.1977675489979447
+   },
+   "cards": {
+    "watts": 133,
+    "mhz": 1265,
+    "hottest_c": 53.0,
+    "fullest_mib": 28776.0
+   },
+   "load": 10.4,
+   "tells_cached": true
+  },
+  {
+   "name": "together 16",
+   "pass": 2,
+   "utc": "2026-12-28T09:34:49Z",
+   "values": {
+    "write_per_s": 2030.5155147968856,
+    "slowest_per_s": 109.48992545426326,
+    "fastest_per_s": 151.7242556324649,
+    "first_s": 0.09977530900505371
+   },
+   "cards": {
+    "watts": 136,
+    "mhz": 1250,
+    "hottest_c": 53.0,
+    "fullest_mib": 28792.0
+   },
+   "load": 10.6,
+   "tells_cached": true
+  },
+  {
+   "name": "together 8",
+   "pass": 2,
+   "utc": "2026-12-28T09:35:00Z",
+   "values": {
+    "write_per_s": 1332.422770491583,
+    "slowest_per_s": 130.69793767363498,
+    "fastest_per_s": 199.45838614129414,
+    "first_s": 0.10133946400310379
+   },
+   "cards": {
+    "watts": 139,
+    "mhz": 1273,
+    "hottest_c": 52.0,
+    "fullest_mib": 28806.0
+   },
+   "load": 10.5,
+   "tells_cached": true
+  },
+  {
+   "name": "together 4",
+   "pass": 2,
+   "utc": "2026-12-28T09:35:07Z",
+   "values": {
+    "write_per_s": 906.9322901870335,
+    "slowest_per_s": 193.78434213867487,
+    "fastest_per_s": 263.46340683138266,
+    "first_s": 0.043420104004326276
+   },
+   "cards": {
+    "watts": 156,
+    "mhz": 1280,
+    "hottest_c": 52.0,
+    "fullest_mib": 28810.0
+   },
+   "load": 10.5,
+   "tells_cached": true
+  },
+  {
+   "name": "together 2",
+   "pass": 2,
+   "utc": "2026-12-28T09:35:10Z",
+   "values": {
+    "write_per_s": 505.5028365113375,
+    "slowest_per_s": 238.46735492215655,
+    "fastest_per_s": 267.03548158918096,
+    "first_s": 0.029324927003472112
+   },
+   "cards": {
+    "watts": 164,
+    "mhz": 1293,
+    "hottest_c": 54.0,
+    "fullest_mib": 28810.0
+   },
+   "load": 10.6,
+   "tells_cached": true
+  },
+  {
+   "name": "together 1",
+   "pass": 2,
+   "utc": "2026-12-28T09:35:13Z",
+   "values": {
+    "write_per_s": 244.725492398719,
+    "slowest_per_s": 244.725492398719,
+    "fastest_per_s": 244.725492398719,
+    "first_s": 0.022960035006690305
+   },
+   "cards": {
+    "watts": 123,
+    "mhz": 1343,
+    "hottest_c": 53.0,
+    "fullest_mib": 28810.0
+   },
+   "load": 10.5,
+   "tells_cached": true
+  }
+ ]
+}

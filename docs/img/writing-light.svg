@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="402" viewBox="0 0 880 402" role="img" aria-labelledby="t d">
+<title id="t">Writing in one chat, tokens a second</title><desc id="d">Tokens a second by kind of text and length of the chat on one, two and four cards.</desc>
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+<text x="24.0" y="34.0" text-anchor="start" font-size="19" font-weight="600" fill="#1a1a19">Writing in one chat, tokens a second</text>
+<text x="24.0" y="54.0" text-anchor="start" font-size="13" font-weight="400" fill="#575954">V100-SXM2 32 GB at a power limit of 200 W a card, temperature 1. Eight cards write as fast as four.</text>
+<rect x="24.0" y="68.0" width="14.0" height="10.0" rx="2" fill="#eda184"></rect>
+<text x="45.0" y="78.0" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">1 card</text>
+<rect x="109.6" y="68.0" width="14.0" height="10.0" rx="2" fill="#e07247"></rect>
+<text x="130.6" y="78.0" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">2 cards</text>
+<rect x="202.8" y="68.0" width="14.0" height="10.0" rx="2" fill="#b5421a"></rect>
+<text x="223.8" y="78.0" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">4 cards</text>
+<text x="24.0" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#1a1a19">In a chat of 1K tokens</text>
+<text x="98.0" y="155.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Prose</text>
+<rect x="110.0" y="124.0" width="47.7" height="15.0" rx="2" fill="#eda184"><title>prose, 1 card: 81 tokens a second</title></rect>
+<text x="164.7" y="136.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">81</text>
+<rect x="110.0" y="142.0" width="85.1" height="15.0" rx="2" fill="#e07247"><title>prose, 2 cards: 144 tokens a second</title></rect>
+<text x="202.1" y="154.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">144</text>
+<rect x="110.0" y="160.0" width="145.6" height="15.0" rx="2" fill="#b5421a"><title>prose, 4 cards: 246 tokens a second</title></rect>
+<text x="262.6" y="172.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">246</text>
+<text x="98.0" y="223.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Law</text>
+<rect x="110.0" y="192.0" width="55.4" height="15.0" rx="2" fill="#eda184"><title>law, 1 card: 94 tokens a second</title></rect>
+<text x="172.4" y="204.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">94</text>
+<rect x="110.0" y="210.0" width="101.7" height="15.0" rx="2" fill="#e07247"><title>law, 2 cards: 172 tokens a second</title></rect>
+<text x="218.7" y="222.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">172</text>
+<rect x="110.0" y="228.0" width="166.8" height="15.0" rx="2" fill="#b5421a"><title>law, 4 cards: 282 tokens a second</title></rect>
+<text x="283.8" y="240.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">282</text>
+<text x="98.0" y="291.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Code</text>
+<rect x="110.0" y="260.0" width="65.9" height="15.0" rx="2" fill="#eda184"><title>code, 1 card: 111 tokens a second</title></rect>
+<text x="182.9" y="272.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">111</text>
+<rect x="110.0" y="278.0" width="120.7" height="15.0" rx="2" fill="#e07247"><title>code, 2 cards: 204 tokens a second</title></rect>
+<text x="237.7" y="290.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">204</text>
+<rect x="110.0" y="296.0" width="192.4" height="15.0" rx="2" fill="#b5421a"><title>code, 4 cards: 325 tokens a second</title></rect>
+<text x="309.4" y="308.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">325</text>
+<text x="98.0" y="359.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Reasoning</text>
+<rect x="110.0" y="328.0" width="81.4" height="15.0" rx="2" fill="#eda184"><title>reasoning, 1 card: 137 tokens a second</title></rect>
+<text x="198.4" y="340.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">137</text>
+<rect x="110.0" y="346.0" width="156.0" height="15.0" rx="2" fill="#e07247"><title>reasoning, 2 cards: 263 tokens a second</title></rect>
+<text x="273.0" y="358.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">263</text>
+<rect x="110.0" y="364.0" width="274.0" height="15.0" rx="2" fill="#b5421a"><title>reasoning, 4 cards: 463 tokens a second</title></rect>
+<text x="391.0" y="376.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">463</text>
+<text x="454.0" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#1a1a19">In a chat of 30K tokens</text>
+<text x="528.0" y="155.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Prose</text>
+<rect x="540.0" y="124.0" width="45.0" height="15.0" rx="2" fill="#eda184"><title>prose, 1 card: 76 tokens a second</title></rect>
+<text x="592.0" y="136.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">76</text>
+<rect x="540.0" y="142.0" width="77.1" height="15.0" rx="2" fill="#e07247"><title>prose, 2 cards: 130 tokens a second</title></rect>
+<text x="624.1" y="154.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">130</text>
+<rect x="540.0" y="160.0" width="141.0" height="15.0" rx="2" fill="#b5421a"><title>prose, 4 cards: 238 tokens a second</title></rect>
+<text x="688.0" y="172.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">238</text>
+<text x="528.0" y="223.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Law</text>
+<rect x="540.0" y="192.0" width="50.3" height="15.0" rx="2" fill="#eda184"><title>law, 1 card: 85 tokens a second</title></rect>
+<text x="597.3" y="204.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">85</text>
+<rect x="540.0" y="210.0" width="89.7" height="15.0" rx="2" fill="#e07247"><title>law, 2 cards: 151 tokens a second</title></rect>
+<text x="636.7" y="222.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">151</text>
+<rect x="540.0" y="228.0" width="155.8" height="15.0" rx="2" fill="#b5421a"><title>law, 4 cards: 263 tokens a second</title></rect>
+<text x="702.8" y="240.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">263</text>
+<text x="528.0" y="291.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Code</text>
+<rect x="540.0" y="260.0" width="57.8" height="15.0" rx="2" fill="#eda184"><title>code, 1 card: 98 tokens a second</title></rect>
+<text x="604.8" y="272.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">98</text>
+<rect x="540.0" y="278.0" width="104.5" height="15.0" rx="2" fill="#e07247"><title>code, 2 cards: 176 tokens a second</title></rect>
+<text x="651.5" y="290.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">176</text>
+<rect x="540.0" y="296.0" width="211.3" height="15.0" rx="2" fill="#b5421a"><title>code, 4 cards: 357 tokens a second</title></rect>
+<text x="758.3" y="308.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">357</text>
+<text x="528.0" y="359.0" text-anchor="end" font-size="14" font-weight="400" fill="#1a1a19">Reasoning</text>
+<rect x="540.0" y="328.0" width="81.8" height="15.0" rx="2" fill="#eda184"><title>reasoning, 1 card: 138 tokens a second</title></rect>
+<text x="628.8" y="340.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">138</text>
+<rect x="540.0" y="346.0" width="143.5" height="15.0" rx="2" fill="#e07247"><title>reasoning, 2 cards: 242 tokens a second</title></rect>
+<text x="690.5" y="358.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">242</text>
+<rect x="540.0" y="364.0" width="250.0" height="15.0" rx="2" fill="#b5421a"><title>reasoning, 4 cards: 422 tokens a second</title></rect>
+<text x="797.0" y="376.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">422</text>
+</g>
+</svg>

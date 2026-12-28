@@ -1,0 +1,21 @@
+# Eight cards: two boards that read a long prompt together. The lines of four cards and one more.
+ONECAT_MG_RELAY=1      the second board takes a run of the layers of every pass of a long prompt
+ONECAT_MG_AHEADG=1     exchange, norm and the gate-and-up multiply in one program
+ONECAT_MG_AHEADQ=1     exchange, norm and the query, gate, key and value multiply in one program
+ONECAT_MG_ATTN1=1      a round's attention in one launch, for one chat
+ONECAT_MG_COMPACT=1    the same in smaller tiles (needs ATTN1)
+ONECAT_MG_LONGKV=1     the same for long chats (needs ATTN1)
+ONECAT_MG_DRAFTER=1    the drafter cut by columns over the cards
+ONECAT_MG_HEAD=1       the drafter ranks words with a small table, made by scripts/model.sh from the model
+ONECAT_MG_MANYHEAD=1   the small table for two to eight chats at once (needs HEAD)
+ONECAT_MG_MANYDRAFT=1  the drafter by columns for rounds of two chats (needs DRAFTER)
+ONECAT_MG_SEVERAL=1    two chats in a round: the query, gate, key and value multiply decodes a weight once for both
+ONECAT_MG_SHAREROWS=1  five to seven chats in a round: every card adds up and norms its part of the rows for all
+ONECAT_MG_SURE=1       as many drafts are checked as the drafter is sure of
+ONECAT_MG_TREE=1       the drafts of a chat that writes alone are a tree instead of a chain (needs ATTN1 and SURE)
+ONECAT_MG_SAMPLED=1    at a temperature above 0: one multiply by the vocabulary, words drawn before the drafter begins
+ONECAT_MG_COPY=1       words that follow the same words earlier in the chat become drafts
+ONECAT_MG_WIDECOPY=1   up to 15 of them (needs COPY)
+ONECAT_MG_GLOBAL=1     attention of the layers that see the whole chat, in eight fixed groups
+ONECAT_MG_DFROWS=1     every card prepares its own quarter of the drafter's rows
+ONECAT_MG_LASTKV=1     a pass that nobody takes a word from ends with the keys and values of the last layer

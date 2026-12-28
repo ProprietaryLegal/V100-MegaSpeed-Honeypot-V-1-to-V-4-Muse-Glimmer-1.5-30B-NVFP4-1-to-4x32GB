@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="725" viewBox="0 0 420 725" role="img" aria-labelledby="t d">
+<title id="t">Several chats at once, tokens a second</title><desc id="d">On one, two, four and eight cards: the writing speeds of all chats added up, and the speed of each chat, for 1 to 16 chats at once.</desc>
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+<text x="24.0" y="34.0" text-anchor="start" font-size="16" font-weight="600" fill="#1a1a19">Several chats at once, tokens a second</text>
+<text x="24.0" y="54.0" text-anchor="start" font-size="13" font-weight="400" fill="#575954">V100-SXM2 32 GB at a power limit of 200 W a card. Eight</text>
+<text x="24.0" y="71.0" text-anchor="start" font-size="13" font-weight="400" fill="#575954">cards are two servers of four, the second at 185 W.</text>
+<rect x="24.0" y="85.0" width="14.0" height="10.0" rx="2" fill="#eda184"></rect>
+<text x="45.0" y="95.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">1 card</text>
+<rect x="109.6" y="85.0" width="14.0" height="10.0" rx="2" fill="#e07247"></rect>
+<text x="130.6" y="95.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">2 cards</text>
+<rect x="202.8" y="85.0" width="14.0" height="10.0" rx="2" fill="#b5421a"></rect>
+<text x="223.8" y="95.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">4 cards</text>
+<rect x="296.0" y="85.0" width="14.0" height="10.0" rx="2" fill="#6f2409"></rect>
+<text x="317.0" y="95.0" text-anchor="start" font-size="13" font-weight="600" fill="#1a1a19">8 cards</text>
+<text x="24.0" y="127.0" text-anchor="start" font-size="15" font-weight="600" fill="#1a1a19">All chats together</text>
+<path d="M68.0 351.0 L350.0 351.0" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="356.0" text-anchor="end" font-size="13" font-weight="400" fill="#575954">0</text>
+<path d="M68.0 301.0 L350.0 301.0" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="306.0" text-anchor="end" font-size="13" font-weight="400" fill="#575954">500</text>
+<path d="M68.0 251.0 L350.0 251.0" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="256.0" text-anchor="end" font-size="13" font-weight="400" fill="#575954">1,000</text>
+<path d="M68.0 201.0 L350.0 201.0" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="206.0" text-anchor="end" font-size="13" font-weight="400" fill="#575954">1,500</text>
+<path d="M68.0 151.0 L350.0 151.0" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="156.0" text-anchor="end" font-size="13" font-weight="400" fill="#575954">2,000</text>
+<text x="68.0" y="373.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">1</text>
+<text x="138.5" y="373.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">2</text>
+<text x="209.0" y="373.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">4</text>
+<text x="279.5" y="373.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">8</text>
+<text x="350.0" y="373.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">16</text>
+<text x="209.0" y="395.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">Chats at once</text>
+<path d="M68.0 343.3 L138.5 338.2 L209.0 328.0" stroke="#eda184" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="343.3" r="4.5" fill="#eda184" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="338.2" r="4.5" fill="#eda184" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="328.0" r="4.5" fill="#eda184" stroke="#fcfcfb" stroke-width="2"/>
+<path d="M68.0 337.8 L138.5 328.4 L209.0 310.6 L279.5 288.9 L350.0 270.9" stroke="#e07247" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="337.8" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="328.4" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="310.6" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="279.5" cy="288.9" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="350.0" cy="270.9" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<path d="M68.0 326.7 L138.5 310.8 L209.0 283.9 L279.5 252.0 L350.0 224.4" stroke="#b5421a" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="326.7" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="310.8" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="283.9" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="279.5" cy="252.0" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="350.0" cy="224.4" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<path d="M68.0 326.4 L138.5 299.0 L209.0 259.0 L279.5 218.6 L350.0 151.7" stroke="#6f2409" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="326.4" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="299.0" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="259.0" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="279.5" cy="218.6" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="350.0" cy="151.7" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<text x="219.0" y="333.0" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">230</text>
+<text x="360.0" y="275.9" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">801</text>
+<text x="360.0" y="229.4" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">1,266</text>
+<text x="360.0" y="156.7" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">1,993</text>
+<text x="24.0" y="427.0" text-anchor="start" font-size="15" font-weight="600" fill="#1a1a19">Each chat</text>
+<path d="M68.0 651.0 L350.0 651.0" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="656.0" text-anchor="end" font-size="13" font-weight="400" fill="#575954">0</text>
+<path d="M68.0 584.3 L350.0 584.3" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="589.3" text-anchor="end" font-size="13" font-weight="400" fill="#575954">100</text>
+<path d="M68.0 517.7 L350.0 517.7" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="522.7" text-anchor="end" font-size="13" font-weight="400" fill="#575954">200</text>
+<path d="M68.0 451.0 L350.0 451.0" stroke="#e3e3df" stroke-width="1" fill="none"/>
+<text x="58.0" y="456.0" text-anchor="end" font-size="13" font-weight="400" fill="#575954">300</text>
+<text x="68.0" y="673.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">1</text>
+<text x="138.5" y="673.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">2</text>
+<text x="209.0" y="673.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">4</text>
+<text x="279.5" y="673.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">8</text>
+<text x="350.0" y="673.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">16</text>
+<text x="209.0" y="695.0" text-anchor="middle" font-size="13" font-weight="400" fill="#575954">Chats at once</text>
+<path d="M68.0 599.8 L138.5 608.5 L209.0 612.7" stroke="#eda184" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="599.8" r="4.5" fill="#eda184" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="608.5" r="4.5" fill="#eda184" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="612.7" r="4.5" fill="#eda184" stroke="#fcfcfb" stroke-width="2"/>
+<path d="M68.0 562.7 L138.5 575.7 L209.0 583.7 L279.5 599.3 L350.0 617.6" stroke="#e07247" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="562.7" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="575.7" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="583.7" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="279.5" cy="599.3" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="350.0" cy="617.6" r="4.5" fill="#e07247" stroke="#fcfcfb" stroke-width="2"/>
+<path d="M68.0 488.9 L138.5 517.0 L209.0 539.2 L279.5 568.5 L350.0 598.2" stroke="#b5421a" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="488.9" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="517.0" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="539.2" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="279.5" cy="568.5" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="350.0" cy="598.2" r="4.5" fill="#b5421a" stroke="#fcfcfb" stroke-width="2"/>
+<path d="M68.0 486.9 L138.5 477.6 L209.0 497.7 L279.5 540.7 L350.0 568.0" stroke="#6f2409" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="486.9" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="138.5" cy="477.6" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="209.0" cy="497.7" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="279.5" cy="540.7" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="350.0" cy="568.0" r="4.5" fill="#6f2409" stroke="#fcfcfb" stroke-width="2"/>
+<text x="360.0" y="622.6" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">50</text>
+<text x="219.0" y="617.7" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">57</text>
+<text x="360.0" y="603.2" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">79</text>
+<text x="360.0" y="573.0" text-anchor="start" font-size="14" font-weight="600" fill="#1a1a19">125</text>
+</g>
+</svg>

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="723" viewBox="0 0 420 723" role="img" aria-labelledby="t d">
+<title id="t">Reading a new prompt, tokens a second</title><desc id="d">This build and 1CatRT v2.1.0 for each length of the prompt.</desc>
+<rect width="100%" height="100%" fill="#1a1a19"/>
+<g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+<text x="24.0" y="34.0" text-anchor="start" font-size="16" font-weight="600" fill="#fcfcfb">Reading a new prompt, tokens a second</text>
+<text x="24.0" y="54.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">The same cards at the same power limit, 200 W a card. Each</text>
+<text x="24.0" y="71.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">panel has its own scale.</text>
+<rect x="24.0" y="85.0" width="14.0" height="10.0" rx="2" fill="#ff8754"></rect>
+<text x="45.0" y="95.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">This build</text>
+<rect x="140.0" y="85.0" width="14.0" height="10.0" rx="2" fill="#7c7f78"></rect>
+<text x="161.0" y="95.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">1CatRT v2.1.0</text>
+<text x="24.0" y="127.0" text-anchor="start" font-size="15" font-weight="600" fill="#fcfcfb">One card</text>
+<text x="66.0" y="160.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">1K</text>
+<rect x="76.0" y="141.0" width="243.1" height="14.0" rx="2" fill="#ff8754"><title>One card, 1K: 1,208 tokens a second</title></rect>
+<text x="326.1" y="153.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">1,208</text>
+<rect x="76.0" y="157.0" width="236.6" height="14.0" rx="2" fill="#7c7f78"><title>One card, 1K: 1,176 tokens a second</title></rect>
+<text x="319.6" y="169.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">1,176</text>
+<text x="66.0" y="202.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">8K</text>
+<rect x="76.0" y="183.0" width="272.0" height="14.0" rx="2" fill="#ff8754"><title>One card, 8K: 1,352 tokens a second</title></rect>
+<text x="355.0" y="195.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">1,352</text>
+<rect x="76.0" y="199.0" width="266.1" height="14.0" rx="2" fill="#7c7f78"><title>One card, 8K: 1,322 tokens a second</title></rect>
+<text x="349.1" y="211.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">1,322</text>
+<text x="66.0" y="244.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">30K</text>
+<rect x="76.0" y="225.0" width="260.0" height="14.0" rx="2" fill="#ff8754"><title>One card, 30K: 1,292 tokens a second</title></rect>
+<text x="343.0" y="237.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">1,292</text>
+<rect x="76.0" y="241.0" width="251.6" height="14.0" rx="2" fill="#7c7f78"><title>One card, 30K: 1,251 tokens a second</title></rect>
+<text x="334.6" y="253.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">1,251</text>
+<text x="66.0" y="286.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">50K</text>
+<rect x="76.0" y="267.0" width="248.0" height="14.0" rx="2" fill="#ff8754"><title>One card, 50K: 1,233 tokens a second</title></rect>
+<text x="331.0" y="279.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">1,233</text>
+<rect x="76.0" y="283.0" width="239.9" height="14.0" rx="2" fill="#7c7f78"><title>One card, 50K: 1,192 tokens a second</title></rect>
+<text x="322.9" y="295.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">1,192</text>
+<text x="24.0" y="331.0" text-anchor="start" font-size="15" font-weight="600" fill="#fcfcfb">Two cards</text>
+<text x="66.0" y="364.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">1K</text>
+<rect x="76.0" y="345.0" width="232.6" height="14.0" rx="2" fill="#ff8754"><title>Two cards, 1K: 2,248 tokens a second</title></rect>
+<text x="315.6" y="357.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">2,248</text>
+<rect x="76.0" y="361.0" width="232.1" height="14.0" rx="2" fill="#7c7f78"><title>Two cards, 1K: 2,244 tokens a second</title></rect>
+<text x="315.1" y="373.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">2,244</text>
+<text x="66.0" y="406.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">8K</text>
+<rect x="76.0" y="387.0" width="272.0" height="14.0" rx="2" fill="#ff8754"><title>Two cards, 8K: 2,630 tokens a second</title></rect>
+<text x="355.0" y="399.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">2,630</text>
+<rect x="76.0" y="403.0" width="258.6" height="14.0" rx="2" fill="#7c7f78"><title>Two cards, 8K: 2,500 tokens a second</title></rect>
+<text x="341.6" y="415.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">2,500</text>
+<text x="66.0" y="448.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">30K</text>
+<rect x="76.0" y="429.0" width="256.5" height="14.0" rx="2" fill="#ff8754"><title>Two cards, 30K: 2,480 tokens a second</title></rect>
+<text x="339.5" y="441.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">2,480</text>
+<rect x="76.0" y="445.0" width="243.7" height="14.0" rx="2" fill="#7c7f78"><title>Two cards, 30K: 2,356 tokens a second</title></rect>
+<text x="326.7" y="457.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">2,356</text>
+<text x="66.0" y="490.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">120K</text>
+<rect x="76.0" y="471.0" width="214.1" height="14.0" rx="2" fill="#ff8754"><title>Two cards, 120K: 2,070 tokens a second</title></rect>
+<text x="297.1" y="483.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">2,070</text>
+<rect x="76.0" y="487.0" width="201.5" height="14.0" rx="2" fill="#7c7f78"><title>Two cards, 120K: 1,948 tokens a second</title></rect>
+<text x="284.5" y="499.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">1,948</text>
+<text x="24.0" y="535.0" text-anchor="start" font-size="15" font-weight="600" fill="#fcfcfb">Four cards</text>
+<text x="66.0" y="568.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">1K</text>
+<rect x="76.0" y="549.0" width="222.5" height="14.0" rx="2" fill="#ff8754"><title>Four cards, 1K: 3,995 tokens a second</title></rect>
+<text x="305.5" y="561.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">3,995</text>
+<rect x="76.0" y="565.0" width="206.9" height="14.0" rx="2" fill="#7c7f78"><title>Four cards, 1K: 3,715 tokens a second</title></rect>
+<text x="289.9" y="577.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">3,715</text>
+<text x="66.0" y="610.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">8K</text>
+<rect x="76.0" y="591.0" width="272.0" height="14.0" rx="2" fill="#ff8754"><title>Four cards, 8K: 4,883 tokens a second</title></rect>
+<text x="355.0" y="603.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">4,883</text>
+<rect x="76.0" y="607.0" width="249.9" height="14.0" rx="2" fill="#7c7f78"><title>Four cards, 8K: 4,486 tokens a second</title></rect>
+<text x="332.9" y="619.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">4,486</text>
+<text x="66.0" y="652.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">30K</text>
+<rect x="76.0" y="633.0" width="256.3" height="14.0" rx="2" fill="#ff8754"><title>Four cards, 30K: 4,602 tokens a second</title></rect>
+<text x="339.3" y="645.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">4,602</text>
+<rect x="76.0" y="649.0" width="237.2" height="14.0" rx="2" fill="#7c7f78"><title>Four cards, 30K: 4,259 tokens a second</title></rect>
+<text x="320.2" y="661.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">4,259</text>
+<text x="66.0" y="694.0" text-anchor="end" font-size="13" font-weight="400" fill="#fcfcfb">120K</text>
+<rect x="76.0" y="675.0" width="220.1" height="14.0" rx="2" fill="#ff8754"><title>Four cards, 120K: 3,952 tokens a second</title></rect>
+<text x="303.1" y="687.0" text-anchor="start" font-size="13" font-weight="600" fill="#fcfcfb">3,952</text>
+<rect x="76.0" y="691.0" width="200.3" height="14.0" rx="2" fill="#7c7f78"><title>Four cards, 120K: 3,596 tokens a second</title></rect>
+<text x="283.3" y="703.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">3,596</text>
+</g>
+</svg>
