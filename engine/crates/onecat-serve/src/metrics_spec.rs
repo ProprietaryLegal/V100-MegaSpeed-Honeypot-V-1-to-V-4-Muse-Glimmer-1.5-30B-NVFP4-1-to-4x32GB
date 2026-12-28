@@ -108,6 +108,7 @@ pub(super) fn append_spec_telemetry(out: &mut String, escaped: &str, sp: &SpecTe
          onecat_spec_decode_rounds_by_k{{model=\"{escaped}\",width=\"6\"}} {}\n\
          onecat_spec_decode_rounds_by_k{{model=\"{escaped}\",width=\"7\"}} {}\n\
          onecat_spec_decode_rounds_by_k{{model=\"{escaped}\",width=\"8\"}} {}\n\
+         onecat_spec_decode_rounds_by_k{{model=\"{escaped}\",width=\">8\"}} {}\n\
          # HELP onecat_regular_decode_steps_total Cumulative pure regular-decode GPU steps (no speculation).\n\
          # TYPE onecat_regular_decode_steps_total counter\n\
          onecat_regular_decode_steps_total{{model=\"{escaped}\"}} {}\n\
@@ -133,6 +134,7 @@ pub(super) fn append_spec_telemetry(out: &mut String, escaped: &str, sp: &SpecTe
         sp.rounds_by_k[5],
         sp.rounds_by_k[6],
         sp.rounds_by_k[7],
+        sp.wider_rounds,
         sp.regular_decode_steps,
         sp.regular_decode_tokens,
         regular_avg_step_s,

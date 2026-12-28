@@ -133,6 +133,27 @@ OnecatStatus onecat_paged_attention_gated_fp16(OnecatSession sess,
                                                const void* gate,
                                                OnecatStream stream);
 
+// Preload before capture. Unit QK weights, disposable Q/K, mapped live pages
+// and distinct new slots. UNSUPPORTED submits no work.
+OnecatStatus onecat_gqa_round_prepare(OnecatStream stream, bool* available);
+OnecatStatus onecat_gqa_round_fp16(const OnecatQkNormRopeKvDesc* norm,
+                                  const OnecatPagedAttnDesc* attention,
+                                  const void* gate, OnecatStream stream);
+// The same where the rows are a tree of drafts. family (device, a word a row):
+// the rows it descends from, itself among them, in bits 0 to 7, its depth from
+// bit 8 on. Slots go by row, positions by depth. Null: a chain.
+OnecatStatus onecat_gqa_round_tree_fp16(const OnecatQkNormRopeKvDesc* norm,
+                                       const OnecatPagedAttnDesc* attention,
+                                       const void* gate, const int32_t* family,
+                                       OnecatStream stream);
+// Copies num_rows rows of row_bytes from src_slots to dst_slots in every one of
+// the caches, all rows read before one is written. The arrays are the host's,
+// read during the call. Up to 96 caches, 8 rows and 8192 bytes a cache.
+OnecatStatus onecat_kv_rows_keep(void* const* caches, int32_t num_caches,
+                                int32_t row_bytes, const int32_t* src_slots,
+                                const int32_t* dst_slots, int32_t num_rows,
+                                OnecatStream stream);
+
 // QSA Paged Indexer Scorer — 4-warp zero-spill SM70 kernel (#1789 fix baked
 // in!).
 typedef struct OnecatQsaScorerDesc {

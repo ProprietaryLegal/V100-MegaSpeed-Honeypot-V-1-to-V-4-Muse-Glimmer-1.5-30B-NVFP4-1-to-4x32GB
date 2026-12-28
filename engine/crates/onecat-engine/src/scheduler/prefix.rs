@@ -294,6 +294,21 @@ impl ContinuousScheduler {
             .is_some_and(|(mb, _, _)| mb > l1_matched)
     }
 
+    /// Whether a chat waits a step instead of being read again: the longest state that fits it lies on the
+    /// host, and every slot it could come back to is held for a chat that is restored with the next step.
+    /// That step gives the slots free again.
+    fn waits_for_a_state_slot(&self, req: &GenerateRequest) -> bool {
+        self.hybrid_cache
+            .as_ref()
+            .is_some_and(|hc| !hc.has_slot_to_give())
+            && self.running.iter().any(|s| s.pending_gdn_restore.is_some())
+            && self.has_l2_state_hit_beyond_l1(
+                &req.prompt_tokens,
+                &req.vision_images,
+                req.lora_hash(),
+            )
+    }
+
     fn slot_has_pending_offload(&self, slot: i32) -> bool {
         if slot < 0 {
             return false;
@@ -570,7 +585,7 @@ impl ContinuousScheduler {
     /// [`super::AdmissionWatermark`] (`--schedule-conservativeness`) to protect active decoders
     /// from KV OOM preemption storms.
     pub(super) fn can_admit_request(&self, req: &GenerateRequest) -> bool {
-        if self.should_hold_long_waiting_for_lane(req) {
+        if self.should_hold_long_waiting_for_lane(req) || self.waits_for_a_state_slot(req) {
             return false;
         }
         let bs = self.kv_pool.block_size().max(1);
@@ -1070,13 +1085,34 @@ impl ContinuousScheduler {
     ) -> (Vec<usize>, Vec<usize>, SharedCheckpoints) {
         let turn_boundary =
             trailing_turn_boundary(prompt_tokens, &self.eos_token_ids, bs, cached_tokens);
-        let (targets, periodic, planned) = self.plan_hybrid_checkpoints_inner(
+        let (mut targets, mut periodic, planned) = self.plan_hybrid_checkpoints_inner(
             prompt_tokens.len(),
             bs,
             cached_tokens,
             split_boundaries,
             turn_boundary,
         );
+        // An edited chat suffix can start one page before replay. Keep a low-priority
+        // SWA tail only with spare slots for all targets and the answer.
+        if self.tail_snapshots
+            && !periodic.is_empty()
+            && turn_boundary.is_none()
+            && let Some(&replay) = targets.last()
+            && prompt_tokens.len() - replay < bs
+            && prompt_tokens[replay..]
+                .iter()
+                .any(|t| self.eos_token_ids.contains(t))
+            && let Some(prev) = replay.checked_sub(bs)
+            && prev > cached_tokens
+            && targets.binary_search(&prev).is_err()
+            && self
+                .hybrid_cache
+                .as_ref()
+                .is_some_and(|hc| hc.free_gdn_slots() > targets.len() + 1)
+        {
+            targets.insert(targets.len() - 1, prev);
+            periodic.push(prev);
+        }
         let shared = SharedCheckpoints::new(planned, turn_boundary, split_boundaries);
         (targets, periodic, shared)
     }
@@ -1141,9 +1177,11 @@ impl ContinuousScheduler {
         let seq = &self.running[seq_idx];
         // The cap depends on the whole prompt length, so a long prompt with a large cached part
         // stays long. Checkpoint targets below only ever shorten the chunk further.
-        let mut chunk = left
-            .min(remaining_budget)
-            .min(self.prefill_chunk_limit(seq.req.prompt_tokens.len()));
+        let most = remaining_budget.min(self.prefill_chunk_limit(seq.req.prompt_tokens.len()));
+        let mut chunk = match self.relay_passes_of(seq) {
+            Some(passes) => passes.next(seq.initial_uncached_tokens, left, most),
+            None => left.min(most),
+        };
         let mut passed = None;
         let Some(ref hc) = self.hybrid_cache else {
             return (chunk, passed);

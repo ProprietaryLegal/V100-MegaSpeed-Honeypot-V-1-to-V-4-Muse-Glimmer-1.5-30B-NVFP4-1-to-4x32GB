@@ -6302,6 +6302,8 @@ crate::onecat_ffi_dispatch! {
     ) -> OnecatStatus;
     pub fn onecat_stream_destroy(stream: OnecatStream);
     pub fn onecat_stream_sync(stream: OnecatStream) -> OnecatStatus;
+    pub fn onecat_mg_arm_set(arm: i32) -> OnecatStatus;
+    pub fn onecat_devices_link(device_a: i32, device_b: i32) -> OnecatStatus;
     pub fn onecat_event_create(
         sess: OnecatSession,
         enable_timing: bool,
@@ -6531,6 +6533,7 @@ crate::onecat_ffi_dispatch! {
         stream: OnecatStream,
     ) -> OnecatStatus;
     pub fn onecat_comm_barrier(comm: OnecatComm, stream: OnecatStream) -> OnecatStatus;
+    pub fn onecat_comm_forget_buffers(comm: OnecatComm) -> OnecatStatus;
     pub fn onecat_comm_abort(comm: OnecatComm) -> OnecatStatus;
     pub fn onecat_comm_get_direct_push_mailbox(
         comm: OnecatComm,
@@ -6561,6 +6564,10 @@ crate::onecat_ffi_dispatch! {
         desc: *const OnecatCommRmsNormDesc,
         stream: OnecatStream,
     ) -> OnecatStatus;
+    pub fn onecat_local_sandwich_norm_fp16(
+        desc: *const OnecatCommSandwichNormDesc,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
     pub fn onecat_comm_1stage_push_sandwich_norm_fp16(
         comm: OnecatComm,
         desc: *const OnecatCommSandwichNormDesc,
@@ -6569,6 +6576,38 @@ crate::onecat_ffi_dispatch! {
     pub fn onecat_comm_prefill_sandwich_norm_fp16(
         comm: OnecatComm,
         desc: *const OnecatCommSandwichNormDesc,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_comm_rows_prepare(comm: OnecatComm) -> OnecatStatus;
+    pub fn onecat_comm_rows_to_owners(
+        comm: OnecatComm,
+        slot: i32,
+        src: *const c_void,
+        src_offset: usize,
+        stage: *mut c_void,
+        stage_offset: usize,
+        num_rows: i32,
+        row_bytes: usize,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_comm_rows_to_all(
+        comm: OnecatComm,
+        slot: i32,
+        buf: *mut c_void,
+        offset: usize,
+        num_rows: i32,
+        row_bytes: usize,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_comm_rows_wait(
+        comm: OnecatComm,
+        slot: i32,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_comm_sandwich_norm_own_rows_fp16(
+        comm: OnecatComm,
+        desc: *const OnecatCommSandwichNormDesc,
+        stage: *const c_void,
         stream: OnecatStream,
     ) -> OnecatStatus;
     pub fn onecat_comm_1stage_push_wide_res_rmsnorm_fp16(
@@ -6618,6 +6657,12 @@ crate::onecat_ffi_dispatch! {
         stream: OnecatStream,
     ) -> OnecatStatus;
     pub fn onecat_gemm_fp16_load_code(sess: OnecatSession, stream: OnecatStream) -> OnecatStatus;
+    pub fn onecat_gemm_nvfp4_keep(
+        sess: OnecatSession,
+        desc: *const OnecatGemmNvfp4Desc,
+        unpacked: bool,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
     pub fn onecat_gemm_nvfp4(
         sess: OnecatSession,
         desc: *const OnecatGemmNvfp4Desc,
@@ -6690,6 +6735,16 @@ crate::onecat_ffi_dispatch! {
         desc: *const OnecatBoundedLmHeadDesc,
         stream: OnecatStream,
     ) -> OnecatStatus;
+    pub fn onecat_nvfp4_column_gather(
+        comm: OnecatComm,
+        desc: *const OnecatNvfp4Qpn2ExDesc,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_nvfp4_project_many(
+        descs: *const OnecatNvfp4Qpn2ExDesc,
+        count: i32,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
     pub fn onecat_nvfp4_gemm_qpn2_ex(
         sess: OnecatSession,
         desc: *const OnecatNvfp4Qpn2ExDesc,
@@ -6734,6 +6789,26 @@ crate::onecat_ffi_dispatch! {
     pub fn onecat_nvfp4_gemm_qpn2_split4(
         sess: OnecatSession,
         desc: *const OnecatNvfp4Qpn2Split4Desc,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_nvfp4_push_sandwich_prepare(
+        stream: OnecatStream,
+        available: *mut bool,
+    ) -> OnecatStatus;
+    pub fn onecat_nvfp4_push_sandwich_split4(
+        comm: OnecatComm,
+        norm: *const OnecatCommSandwichNormDesc,
+        projection: *const OnecatNvfp4Qpn2Split4Desc,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_nvfp4_push_sandwich_gated_prepare(
+        stream: OnecatStream,
+        available: *mut bool,
+    ) -> OnecatStatus;
+    pub fn onecat_nvfp4_push_sandwich_gated(
+        comm: OnecatComm,
+        norm: *const OnecatCommSandwichNormDesc,
+        projection: *const OnecatGemmNvfp4Desc,
         stream: OnecatStream,
     ) -> OnecatStatus;
     pub fn onecat_nvfp4_gemm_qpn2_m1_argmax_remap(
@@ -6801,6 +6876,19 @@ crate::onecat_ffi_dispatch! {
     pub fn onecat_lm_head_int4_qpn4_topk_sm70(
         desc: *const OnecatLmHeadQpnDesc,
         top_k: i32,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_nvfp4_projected_pack(
+        desc: *const OnecatGemmNvfp4Desc,
+        dst: *mut c_void,
+        bytes: usize,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_nvfp4_projected_topk(
+        desc: *const OnecatGemmNvfp4Desc,
+        rank: *const OnecatLmHeadQpnDesc,
+        count: i32,
+        exact: *const c_void,
         stream: OnecatStream,
     ) -> OnecatStatus;
     pub fn onecat_lm_head_int8_qpn8_topk_sm70(
@@ -7054,6 +7142,10 @@ crate::onecat_ffi_dispatch! {
         stream: OnecatStream,
     ) -> OnecatStatus;
     pub fn onecat_spec_rmsnorm_f32_res(
+        desc: *const OnecatSpecRmsNormResDesc,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_spec_draft_norm(
         desc: *const OnecatSpecRmsNormResDesc,
         stream: OnecatStream,
     ) -> OnecatStatus;
@@ -7372,6 +7464,29 @@ crate::onecat_ffi_dispatch! {
         sess: OnecatSession,
         desc: *const OnecatPagedAttnDesc,
         gate: *const c_void,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_gqa_round_prepare(stream: OnecatStream, available: *mut bool) -> OnecatStatus;
+    pub fn onecat_gqa_round_fp16(
+        norm: *const OnecatQkNormRopeKvDesc,
+        attention: *const OnecatPagedAttnDesc,
+        gate: *const c_void,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_gqa_round_tree_fp16(
+        norm: *const OnecatQkNormRopeKvDesc,
+        attention: *const OnecatPagedAttnDesc,
+        gate: *const c_void,
+        family: *const i32,
+        stream: OnecatStream,
+    ) -> OnecatStatus;
+    pub fn onecat_kv_rows_keep(
+        caches: *const *mut c_void,
+        num_caches: i32,
+        row_bytes: i32,
+        src_slots: *const i32,
+        dst_slots: *const i32,
+        num_rows: i32,
         stream: OnecatStream,
     ) -> OnecatStatus;
     pub fn onecat_qsa_index_score(

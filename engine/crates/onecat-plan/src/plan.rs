@@ -80,6 +80,10 @@ pub struct SM70ExecutionPlan {
     pub scheduler: SchedulerPolicyConfig,
     #[serde(default)]
     pub loop_blend: LoopBlendSelection,
+    /// The layers of each board where several read long prompts in relay; the last one writes, on these `devices`. Empty: one
+    /// board does both.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relay_legs: Vec<std::ops::Range<usize>>,
 }
 
 impl SM70ExecutionPlan {
@@ -769,6 +773,7 @@ impl SM70ExecutionPlan {
             prefix_state,
             scheduler,
             loop_blend: LoopBlendSelection::Auto,
+            relay_legs: Vec::new(),
         })
     }
 }

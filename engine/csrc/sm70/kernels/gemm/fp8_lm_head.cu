@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-// Modified by 1CatAI. Incorporated vLLM portions retain Apache-2.0. See NOTICE.
+// Modified by 1CatAI, and by PLI Labs in 2026. Incorporated vLLM portions retain Apache-2.0. See NOTICE.
 // 1Cat-vLLM 2.0.0 — L2 QPN8 INT8 & QPN4 INT4 Persistent HMMA884 LM Head (SM70).
 // STRICT HYGIENE: Zero Torch / ATen / c10 / Python. Zero env lookups. lmem == 0.
 
 #include "fp8_gemm_common.cuh"
+#include "projected_rank.cuh"
 #include <atomic>
 
 namespace {
@@ -1473,4 +1474,22 @@ extern "C" OnecatStatus onecat_lm_head_int4_qpn4_topk_sm70(
 extern "C" OnecatStatus onecat_gemm_int4_qpn4_sm70(
     const OnecatGemmInt8Qpn8Desc* desc, OnecatStream stream) {
   return dispatch_gemm_int4_qpn4_sm70(desc, stream);
+}
+
+OnecatStatus onecat::sm70::rank_draft_rows(const OnecatLmHeadQpnDesc& d,
+    const half* input, half* output, cudaStream_t stream) {
+  for (int row = 0; row < d.m; row += 32) {
+    const int m = std::min(d.m - row, 32);
+    auto launch = [&]<int Tiles>() {
+      gemm_int4_qpn4_direct_kernel<Tiles, 1><<<d.n / 32, 256, 0, stream>>>(
+          static_cast<const uint8_t*>(d.codes), static_cast<const half*>(d.scales_f16),
+          input + row * d.k, output + row * d.n, d.n, m, d.k, 1.f);
+    };
+    if (m <= 8) launch.operator()<1>();
+    else if (m <= 16) launch.operator()<2>();
+    else if (m <= 24) launch.operator()<3>();
+    else launch.operator()<4>();
+    ONECAT_CUDA_CHECK(cudaGetLastError());
+  }
+  return ONECAT_OK;
 }

@@ -6,7 +6,7 @@
 
 use std::ffi::c_void;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use onecat_ops::{
     Comm, DeviceMutPtr, Event, GraphCache, HostMutPtr, HostPtr, OnecatStream, Session,
 };
@@ -19,6 +19,7 @@ use crate::{
 };
 
 use super::MuseGlimmerRank;
+use super::parts::PassParts;
 use super::types::muse_glimmer_spec_widths_for_bucket;
 
 impl MuseGlimmerRank {
@@ -48,6 +49,9 @@ impl ModelRunner for MuseGlimmerRank {
             swa.reset_slots(&input.reset_state_slots);
             swa.stage_step(input, stream)?;
         }
+        if let Some(parts) = self.scratch.parts.as_mut() {
+            parts.stage_step(input, stream)?;
+        }
         self.step_io.upload_step(input, |s| s, stream)
     }
 
@@ -57,6 +61,9 @@ impl ModelRunner for MuseGlimmerRank {
         bucket_size: usize,
         stream: OnecatStream,
     ) -> Result<GraphCaptureDims> {
+        if let Some(parts) = self.scratch.parts.as_mut() {
+            parts.clear();
+        }
         self.invalidate_dflash2_block_table();
         if let Some(vis) = self.vision.as_mut() {
             vis.clear_pending();
@@ -83,6 +90,9 @@ impl ModelRunner for MuseGlimmerRank {
         stream: OnecatStream,
     ) -> Result<()> {
         debug_assert!(input.is_pure_decode);
+        if let Some(parts) = self.scratch.parts.as_mut() {
+            parts.clear();
+        }
         self.invalidate_dflash2_block_table();
         if let Some(vis) = self.vision.as_mut() {
             vis.clear_pending();
@@ -153,6 +163,11 @@ impl ModelRunner for MuseGlimmerRank {
             cancel,
             stream,
         )
+    }
+
+    #[inline]
+    fn takes_passes_without_words(&self) -> bool {
+        self.shared.last_kv
     }
 
     #[inline]
@@ -262,6 +277,23 @@ impl ModelRunner for MuseGlimmerRank {
         }
     }
 
+    fn relay_join_home(
+        &mut self,
+        sess: &Session,
+        wires: super::HomeWires,
+        max_step_tokens: usize,
+    ) -> Result<()> {
+        self.join_home(sess, wires, max_step_tokens)
+    }
+
+    fn relay_arm(&mut self, input: &StepInput, refill: bool) -> Result<()> {
+        self.arm_relay(input, refill)
+    }
+
+    fn relay_end(&mut self, completed: bool) -> Result<()> {
+        self.end_relay_pass(completed)
+    }
+
     #[inline]
     fn has_vision_tower(&self) -> bool {
         self.vision.is_some()
@@ -281,6 +313,18 @@ impl ModelRunner for MuseGlimmerRank {
         self.dflash2
             .as_ref()
             .map_or(0, SharedDFlash2Engine::max_steps)
+    }
+
+    #[inline]
+    fn chooses_width(&self) -> bool {
+        self.sure
+    }
+
+    #[inline]
+    fn wide_copy_steps(&self) -> usize {
+        self.dflash2
+            .as_ref()
+            .map_or(0, SharedDFlash2Engine::wide_copy_steps)
     }
 
     #[inline]
@@ -315,9 +359,18 @@ impl ModelRunner for MuseGlimmerRank {
     }
 
     #[inline]
+    fn set_mtp_capture_arm(&mut self, arm: i32) -> bool {
+        self.shared.kernels.set_arm(arm);
+        if let Some(df) = self.dflash2.as_mut() {
+            df.draft_arm = arm;
+            return df.draft_graph_bit(1) != 0;
+        }
+        false
+    }
+
     fn set_mtp_capture_width(&mut self, k: usize) {
-        let max_k = self.mtp_steps().max(1);
-        self.capture_spec_k = k.clamp(1, max_k);
+        let most = self.mtp_steps().max(self.wide_copy_steps()).max(1);
+        self.capture_spec_k = k.clamp(1, most);
     }
 
     fn prepare_mtp_draft_capture(
@@ -370,22 +423,22 @@ impl ModelRunner for MuseGlimmerRank {
     fn forward_mtp_sync_prepared(
         &mut self,
         sess: &Session,
-        _comm: Option<&Comm>,
+        comm: Option<&Comm>,
         bucket_size: usize,
         stream: OnecatStream,
     ) -> Result<()> {
-        self.forward_sync_prepared(sess, bucket_size, stream)
+        self.forward_sync_prepared(sess, comm, bucket_size, stream)
     }
 
     fn mtp_prefill_sync(
         &mut self,
         sess: &Session,
-        _comm: Option<&Comm>,
+        comm: Option<&Comm>,
         input: &StepInput,
         _sampled_tokens: &[i32],
         stream: OnecatStream,
     ) -> Result<()> {
-        self.dflash2_prefill_sync(sess, input, stream)
+        self.dflash2_prefill_sync(sess, comm, input, stream)
     }
 
     fn execute_mtp_round(
@@ -416,6 +469,20 @@ impl ModelRunner for MuseGlimmerRank {
         self.dflash2
             .as_ref()
             .is_some_and(|df| df.sync_launched_in_round)
+    }
+
+    fn hold_mtp_sync(&mut self) -> bool {
+        self.hold_sync()
+    }
+
+    fn launch_held_mtp_sync(
+        &mut self,
+        sess: &Session,
+        comm: Option<&Comm>,
+        graph_cache: &GraphCache,
+        stream: OnecatStream,
+    ) -> Result<()> {
+        self.launch_held_sync(sess, comm, graph_cache, stream)
     }
 
     fn set_spec_gpu_timing(&mut self, enabled: bool) {
@@ -535,6 +602,13 @@ impl ModelRunner for MuseGlimmerRank {
         if self.lm_head.is_sharded() {
             let _ = self.lm_head.ensure_p2p_ll_ready(comm, false)?;
         }
+        if let Some(parts) = self.scratch.parts.as_mut() {
+            parts.warm_up(comm)?;
+        }
+        ensure!(
+            !self.shared.use_dfrows || self.scratch.parts.as_ref().is_some_and(PassParts::ready),
+            "ONECAT_MG_DFROWS=1: these cards do not exchange rows"
+        );
         Ok(())
     }
 }

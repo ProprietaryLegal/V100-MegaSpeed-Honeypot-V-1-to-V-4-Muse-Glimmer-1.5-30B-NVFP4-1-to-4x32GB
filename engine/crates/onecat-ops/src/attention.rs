@@ -73,6 +73,68 @@ pub fn qk_norm_rope_kv_write(desc: &OnecatQkNormRopeKvDesc, stream: OnecatStream
     Ok(())
 }
 
+/// Load both GQA round kernels before any rank enters graph capture.
+pub fn gqa_round_prepare(stream: OnecatStream) -> Result<bool> {
+    let mut available = false;
+    check(unsafe { ffi::onecat_gqa_round_prepare(stream, &mut available) })?;
+    Ok(available)
+}
+
+/// Unit QK norm weights only. False leaves both descriptors untouched. `family`: the table of a tree of drafts
+/// (`onecat_gqa_round_tree_fp16`); null: the rows are a chain.
+pub fn try_gqa_round_fp16(
+    norm: &OnecatQkNormRopeKvDesc,
+    attention: &OnecatPagedAttnDesc,
+    gate: DevicePtr,
+    family: DevicePtr,
+    stream: OnecatStream,
+) -> Result<bool> {
+    let status = unsafe {
+        ffi::onecat_gqa_round_tree_fp16(
+            norm,
+            attention,
+            gate.as_ptr(),
+            family.as_typed_ptr::<i32>(),
+            stream,
+        )
+    };
+    if status == ffi::OnecatStatus::ONECAT_ERR_UNSUPPORTED {
+        return Ok(false);
+    }
+    check(status)?;
+    Ok(true)
+}
+
+/// The most caches one launch of `onecat_kv_rows_keep` takes.
+const KEEP_CACHES: usize = 96;
+
+/// Copies rows of `row_bytes` from the slots `from` to the slots `to` in every one of `caches`; all are read before one is
+/// written.
+pub fn kv_rows_keep(
+    caches: &[DeviceMutPtr],
+    row_bytes: usize,
+    from: &[i32],
+    to: &[i32],
+    stream: OnecatStream,
+) -> Result<()> {
+    anyhow::ensure!(from.len() == to.len(), "kv_rows_keep: rows without a place");
+    for caches in caches.chunks(KEEP_CACHES) {
+        let caches: Vec<_> = caches.iter().map(|c| c.as_mut_ptr()).collect();
+        check(unsafe {
+            ffi::onecat_kv_rows_keep(
+                caches.as_ptr(),
+                caches.len() as i32,
+                row_bytes as i32,
+                from.as_ptr(),
+                to.as_ptr(),
+                from.len() as i32,
+                stream,
+            )
+        })?;
+    }
+    Ok(())
+}
+
 #[inline]
 pub fn qk_norm_mrope_kv_write(desc: &OnecatQkNormMropeKvDesc, stream: OnecatStream) -> Result<()> {
     check(unsafe { ffi::onecat_attn_qk_norm_mrope_kv_write(desc, stream) })?;

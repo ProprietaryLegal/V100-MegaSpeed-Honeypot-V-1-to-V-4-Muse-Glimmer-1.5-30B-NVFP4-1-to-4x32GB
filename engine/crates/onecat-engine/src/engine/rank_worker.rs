@@ -5,10 +5,12 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, mpsc as std_mpsc};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use onecat_kv::HiCacheEvictOp;
 use onecat_models::blocks::step_io;
-use onecat_models::{ForwardOutcome, StepCancelContext, StepInput};
+use onecat_models::{
+    DraftTree, ForwardOutcome, MtpRoundInput, StepCancelContext, StepInput, WidthChoice,
+};
 use onecat_ops::comm as ops_comm;
 use onecat_ops::{Comm, DeviceMutPtr, OnecatStream, Session, SmPartition, stream_sync};
 use onecat_plan::{EngineConfig, ModelConfig, SM70ExecutionPlan};
@@ -19,7 +21,7 @@ use crate::request::TokenLogprobInfo;
 use super::host_kv_slab::SharedHostKvRegistry;
 use super::rank_worker_init::{ActiveRankState, RankCtx, query_used_vram, rank_worker_init};
 use super::sampler::{
-    execute_sparse_spec_rejection, execute_sparse_spec_rejection_masked, sample_standard_step,
+    AfterSampling, execute_sparse_spec_rejection_masked, keep_tree_words, sample_standard_step,
 };
 use super::types::{
     MtpRoundDispatch, OverlapRankState, RankInitReport, StepDispatch, WorkerCmd, WorkerResult,
@@ -32,7 +34,7 @@ use rank_worker_aux::{
     execute_state_l2_demotes_lockstep, execute_state_l2_promotes_lockstep,
     execute_state_slab_to_hicache_handoff_lockstep, prepare_step_lockstep,
     resolve_decode_graph_key, resolve_mtp_graph_bucket, run_mtp_prefill_sync,
-    sync_tiered_kv_lockstep,
+    start_state_l2_demotes_ahead_lockstep, sync_tiered_kv_lockstep,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -362,6 +364,21 @@ pub(super) fn rank_worker_main(
                     break;
                 }
             }
+            WorkerCmd::JoinRelay {
+                wires,
+                max_step_tokens,
+            } => {
+                let res = match active.as_mut() {
+                    Some(st) => st
+                        .runner
+                        .relay_join_home(&ctx.sess, wires, max_step_tokens)
+                        .map(|()| WorkerResult::Synced),
+                    None => Err(anyhow::anyhow!("rank {} worker is sleeping", ctx.rank)),
+                };
+                if send_worker_res(&ctx, &done_tx, res) {
+                    break;
+                }
+            }
             WorkerCmd::EmbedChunk {
                 step,
                 hicache_evict_ops,
@@ -399,9 +416,7 @@ fn execute_rank_embed_chunk(
     hicache_evict_ops: &[HiCacheEvictOp],
     stream: OnecatStream,
 ) -> Result<WorkerResult> {
-    if st.overlap.in_flight_slot.is_some() {
-        st.overlap.drain_streams(stream)?;
-    }
+    rank_worker_aux::settle_before_embed(st, stream)?;
     execute_state_slab_to_hicache_handoff_lockstep(ctx, st, hicache_evict_ops)?;
     execute_hicache_evicts_lockstep(ctx, st, hicache_evict_ops, stream)?;
     let hidden = st
@@ -409,6 +424,22 @@ fn execute_rank_embed_chunk(
         .embed_step(&ctx.sess, ctx.comm.as_ref(), step, stream)?;
     stream_sync(stream)?;
     Ok(WorkerResult::EmbedHidden(hidden))
+}
+
+/// Leaves with the round which rows of `tree` hold the words that were kept: all but the last, which no row holds yet.
+fn note_kept_rows(
+    round: &MtpRoundInput,
+    tree: &DraftTree,
+    counts: &[i32],
+    words: &[i32],
+) -> Result<()> {
+    let kept = counts.first().map_or(0, |&n| (n - 1).max(0) as usize);
+    let rows = words.get(..kept).and_then(|words| tree.rows_of(words));
+    let rows = rows.context("ONECAT_MG_TREE: words were kept that no row of the tree holds")?;
+    if let Some(choice) = &round.choice {
+        choice.keep(rows);
+    }
+    Ok(())
 }
 
 fn execute_rank_mtp_round(
@@ -419,6 +450,12 @@ fn execute_rank_mtp_round(
     rank_gpu_timer: &mut super::telemetry::RankGpuTimer,
     stream: OnecatStream,
 ) -> Result<WorkerResult> {
+    let _choice = dispatch
+        .round
+        .choice
+        .as_ref()
+        .filter(|_| ctx.rank == 0)
+        .map(WidthChoice::owner);
     if st.overlap.in_flight_slot.is_some() {
         st.overlap.drain_streams(stream)?;
     }
@@ -449,6 +486,7 @@ fn execute_rank_mtp_round(
     }
     execute_hicache_prefetches_lockstep(ctx, st, &dispatch.hicache_prefetch_ops, stream)?;
     execute_state_l2_promotes_lockstep(ctx, st, &dispatch.state_l2_promote_ops, stream)?;
+    start_state_l2_demotes_ahead_lockstep(ctx, st, &dispatch.state_l2_demote_ops, stream)?;
     let k = dispatch.round.mtp_steps as usize;
     let max_k = st.runner.mtp_steps();
     let effective_bucket = resolve_mtp_graph_bucket(ctx, st, dispatch.bucket, k, max_k, stream)?;
@@ -457,6 +495,8 @@ fn execute_rank_mtp_round(
     if want_timing {
         rank_gpu_timer.mark_start(&ctx.sess, stream)?;
     }
+    let held_sync =
+        !dispatch.all_pure_greedy && dispatch.round.materialize_logits && st.runner.hold_mtp_sync();
     let (drafts, verify) = st.runner.execute_mtp_round(
         &ctx.sess,
         ctx.comm.as_ref(),
@@ -465,7 +505,16 @@ fn execute_rank_mtp_round(
         effective_bucket,
         stream,
     )?;
+    let tree = dispatch.round.choice.as_ref().and_then(WidthChoice::tree);
     if dispatch.all_pure_greedy {
+        let (verify, accepted_counts) = match tree.filter(|_| ctx.rank == 0) {
+            Some(tree) => {
+                let (counts, words) = keep_tree_words(tree, &verify);
+                note_kept_rows(&dispatch.round, tree, &counts, &words)?;
+                (words, Some(counts))
+            }
+            None => (verify, None),
+        };
         let gpu_timing = super::telemetry::finish_rank_spec_timing(
             want_timing,
             st.runner.as_mut(),
@@ -475,7 +524,7 @@ fn execute_rank_mtp_round(
         return Ok(WorkerResult::MtpRound {
             drafts,
             verify,
-            accepted_counts: None,
+            accepted_counts,
             logprobs: None,
             gpu_timing,
             sync_launched_in_round: st.runner.mtp_sync_launched_in_round(),
@@ -483,47 +532,42 @@ fn execute_rank_mtp_round(
     }
     let draft_dist = st.runner.take_last_draft_dist();
     let (logits, sharded) = (st.runner.logits_ptr(), st.runner.lm_head_is_sharded());
-    let (n_seqs, k1) = (dispatch.round.num_seqs, dispatch.round.mtp_steps + 1);
-    let (counts, accepted_tokens, logprobs) = if dispatch.token_masks.is_empty() {
-        execute_sparse_spec_rejection(
-            &ctx.sess,
-            ctx.rank,
-            ctx.world_size,
-            ctx.comm.as_ref(),
-            logits,
-            sharded,
-            &st.sampler_bufs,
-            &drafts,
-            draft_dist.as_ref(),
-            &dispatch.sampling,
-            dispatch.penalty_csr.as_deref(),
-            n_seqs,
-            k1,
-            vocab_size,
-            &dispatch.seeds,
-            stream,
-        )?
+    let (n_seqs, k1) = (
+        dispatch.round.num_seqs,
+        dispatch.round.checked_steps() as i32 + 1,
+    );
+    let (runner, graph_cache) = (&mut st.runner, &st.graph_cache);
+    let mut launch_sync =
+        || runner.launch_held_mtp_sync(&ctx.sess, ctx.comm.as_ref(), graph_cache, stream);
+    let after_sampling: Option<AfterSampling<'_>> = if held_sync {
+        Some(&mut launch_sync)
     } else {
-        execute_sparse_spec_rejection_masked(
-            &ctx.sess,
-            ctx.rank,
-            ctx.world_size,
-            ctx.comm.as_ref(),
-            logits,
-            sharded,
-            &st.sampler_bufs,
-            &drafts,
-            draft_dist.as_ref(),
-            &dispatch.sampling,
-            dispatch.penalty_csr.as_deref(),
-            &dispatch.token_masks,
-            n_seqs,
-            k1,
-            vocab_size,
-            &dispatch.seeds,
-            stream,
-        )?
+        None
     };
+    let (counts, accepted_tokens, logprobs) = execute_sparse_spec_rejection_masked(
+        &ctx.sess,
+        ctx.rank,
+        ctx.world_size,
+        ctx.comm.as_ref(),
+        logits,
+        sharded,
+        &st.sampler_bufs,
+        &drafts,
+        tree,
+        draft_dist.as_ref(),
+        &dispatch.sampling,
+        dispatch.penalty_csr.as_deref(),
+        &dispatch.token_masks,
+        n_seqs,
+        k1,
+        vocab_size,
+        &dispatch.seeds,
+        after_sampling,
+        stream,
+    )?;
+    if let Some(tree) = tree.filter(|_| ctx.rank == 0) {
+        note_kept_rows(&dispatch.round, tree, &counts, &accepted_tokens)?;
+    }
     let gpu_timing = super::telemetry::finish_rank_spec_timing(
         want_timing,
         st.runner.as_mut(),
@@ -541,6 +585,23 @@ fn execute_rank_mtp_round(
 }
 
 fn execute_rank_step(
+    ctx: &RankCtx,
+    st: &mut ActiveRankState,
+    step: &StepDispatch,
+    vocab_size: i32,
+    stream: OnecatStream,
+) -> Result<WorkerResult> {
+    let Some(relay) = step.relay else {
+        return run_rank_step(ctx, st, step, vocab_size, stream);
+    };
+    st.runner.relay_arm(&step.input, relay.refill)?;
+    let res = run_rank_step(ctx, st, step, vocab_size, stream);
+    st.runner.relay_end(res.is_ok())?;
+    res
+}
+
+/// Every way out with an answer leaves `stream` dry.
+fn run_rank_step(
     ctx: &RankCtx,
     st: &mut ActiveRankState,
     step: &StepDispatch,
@@ -568,6 +629,7 @@ fn execute_rank_step(
     }
     execute_hicache_prefetches_lockstep(ctx, st, &step.hicache_prefetch_ops, stream)?;
     execute_state_l2_promotes_lockstep(ctx, st, &step.state_l2_promote_ops, stream)?;
+    start_state_l2_demotes_ahead_lockstep(ctx, st, &step.state_l2_demote_ops, stream)?;
     if !step.restore_gdn_copies.is_empty() {
         st.runner
             .restore_gdn_states(&step.restore_gdn_copies, stream)?;
@@ -598,7 +660,8 @@ fn execute_rank_step(
             let caps = ctx.model_cfg.family.capabilities();
             let runner_accepts_empty_logits = ctx.model_cfg.num_gdn_layers() > 0
                 || caps.uses_physical_kv_positions
-                || caps.supports_pipeline_parallel;
+                || caps.supports_pipeline_parallel
+                || st.runner.takes_passes_without_words();
             let fallback_logit_indices: Vec<i32> = if skip_logits && !runner_accepts_empty_logits {
                 step.input
                     .query_start_loc

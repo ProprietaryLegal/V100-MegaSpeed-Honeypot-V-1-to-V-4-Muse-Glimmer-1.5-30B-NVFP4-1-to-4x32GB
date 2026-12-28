@@ -149,6 +149,12 @@ pub fn spec_rmsnorm_f32_res(desc: &OnecatSpecRmsNormResDesc, stream: OnecatStrea
     Ok(())
 }
 
+#[inline]
+pub fn spec_draft_norm(desc: &OnecatSpecRmsNormResDesc, stream: OnecatStream) -> Result<()> {
+    check(unsafe { ffi::onecat_spec_draft_norm(desc, stream) })?;
+    Ok(())
+}
+
 /// Arguments of the BF16-RNE SwiGLU with a per-row power-of-2 transport scale.
 ///
 /// `scratch` is the caller's own device memory of at least `silu_mul_scratch_bytes(num_tokens, n_cols)`

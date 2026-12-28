@@ -284,6 +284,7 @@ pub(super) fn pp_coordinator_loop(
         let step_state_slots = scheduled.input.state_slots.clone();
         let stub = onecat_models::StepInput {
             lora_adapter_ids: Vec::new(),
+            writes_from: Vec::new(),
             token_ids: Vec::new(),
             positions: Vec::new(),
             slot_mapping: Vec::new(),

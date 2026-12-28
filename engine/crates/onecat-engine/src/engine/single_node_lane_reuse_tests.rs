@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Changed by PLI Labs in 2026.
 use super::*;
 use crate::engine::lane_worker::{LaneAck, LaneCmd};
 use onecat_models::blocks::gdn_pool::GdnSlotMapper;
@@ -74,6 +75,7 @@ fn lane_cancellations_cannot_unmap_the_next_owner() {
                         accept_indices: vec![1],
                         mtp_seq_slots: vec![0],
                         bucket_size: Some(1),
+                        kept_rows: Vec::new(),
                     }),
                     true,
                 ));

@@ -407,12 +407,13 @@ impl SharedDFlash2Engine {
             hidden_norm: DevicePtr::from_raw(hidden_norm),
             final_norm: DevicePtr::from_raw(df_final_norm),
             layers: df_layers,
-            cos_sin_cache: df_cos_sin,
+            cos_sin_cache: Arc::new(df_cos_sin),
             k_caches: Vec::new(),
             v_caches: Vec::new(),
             df_kv_bytes: 0,
             df_scale_off: 0,
             m8_all_ctx_kv,
+            ctx_kv_in_one: None,
         });
         let draft_mask_stride = df_max_batch * df_steps;
         let mut h_mask_row_ids = vec![0i32; (df_steps + 1) * draft_mask_stride];
@@ -442,9 +443,13 @@ impl SharedDFlash2Engine {
         ops_mem::stream_sync(stream)?;
         Ok(Self {
             shared,
+            draft_mode: crate::blocks::mg_clock::DraftMode::Off,
+            many_draft_mode: crate::blocks::mg_clock::DraftMode::Off,
+            draft_arm: 0,
+            projected_head: None,
             d_aux_taps,
-            d_aux_cat,
-            d_ctx_hidden,
+            d_aux_cat: Arc::new(d_aux_cat),
+            d_ctx_hidden: Arc::new(d_ctx_hidden),
             d_ctx_kv_all,
             meta_slot_elems,
             d_df_meta_slab: sess.alloc_zeroed(5 * meta_slot_elems * 4, stream)?,
@@ -497,6 +502,7 @@ impl SharedDFlash2Engine {
             last_verify_k: df_steps,
             spec_timer: crate::blocks::SpecGpuTimer::default(),
             candidate_selector,
+            wide_copy_steps: 0,
             draft_ring: None,
             draft_ring_slots: Vec::new(),
         })
@@ -728,7 +734,7 @@ pub(super) fn linear_forward_m8_or_fast(
 
 #[inline]
 #[allow(clippy::too_many_arguments)]
-pub(super) fn linear_forward_fast(
+pub(in crate::blocks) fn linear_forward_fast(
     w: &LinearWeight,
     sess: &Session,
     a: DevicePtr,

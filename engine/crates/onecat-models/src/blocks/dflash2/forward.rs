@@ -132,7 +132,7 @@ impl SharedDFlash2Engine {
             sh.host.vocab_size,
             stream,
         )?;
-        ops_spec::spec_rmsnorm_f32_res(
+        self.draft_norm(
             &OnecatSpecRmsNormResDesc {
                 x: self.d_draft_embed_fp16.as_ptr(),
                 residual_f32: self.d_draft_residual.as_mut_ptr(),
@@ -387,7 +387,7 @@ impl SharedDFlash2Engine {
                     },
                     stream,
                 )?;
-                ops_spec::spec_rmsnorm_f32_res(
+                self.draft_norm(
                     &OnecatSpecRmsNormResDesc {
                         x: self.d_draft_conv_out.as_ptr(),
                         residual_f32: self.d_draft_residual.as_mut_ptr(),
@@ -545,7 +545,7 @@ impl SharedDFlash2Engine {
                     },
                     stream,
                 )?;
-                ops_spec::spec_rmsnorm_f32_res(
+                self.draft_norm(
                     &OnecatSpecRmsNormResDesc {
                         x: self.d_draft_conv_out.as_ptr(),
                         residual_f32: self.d_draft_residual.as_mut_ptr(),
@@ -588,7 +588,8 @@ impl SharedDFlash2Engine {
         if let Some(ref selector) = self.candidate_selector
             && lm_head.vocab_owned()
         {
-            return selector.select_greedy(
+            return selector.select_greedy_with_head(
+                self.selected_head(eff_b, active_k),
                 sess,
                 comm,
                 lm_head,
@@ -646,6 +647,9 @@ impl SharedDFlash2Engine {
         ws_bytes: usize,
         stream: OnecatStream,
     ) -> Result<()> {
+        if self.columns_enabled(num_tokens) {
+            return self.project_query(l, num_tokens, stream);
+        }
         if let Some(ref pw) = l.m8_qkv
             && (num_tokens <= 40 || (num_tokens <= 128 && (pw.n >= 4096 || pw.k >= 4096)))
         {

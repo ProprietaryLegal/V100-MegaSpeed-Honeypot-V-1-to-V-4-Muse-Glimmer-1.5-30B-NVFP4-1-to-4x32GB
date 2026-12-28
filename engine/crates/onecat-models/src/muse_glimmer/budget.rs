@@ -53,7 +53,10 @@ pub(super) fn resolve_live_kv_and_swa_budget(
     df_steps: usize,
     vision_scratch: usize,
     vision_weights: usize,
+    draft_head_bytes: usize,
+    relay_bytes: usize,
     env_prefix_slots: Option<usize>,
+    reused_bytes: usize,
 ) -> Result<MuseGlimmerLiveBudget> {
     let paged_layers = total_layers - if ring_on { num_swa_layers } else { 0 };
     let main_data =
@@ -104,10 +107,14 @@ pub(super) fn resolve_live_kv_and_swa_budget(
         deferred_runtime_bytes: DEFAULT_DEFERRED_RUNTIME_BYTES,
         post_kv_fixed_bytes: active_swa_bytes
             .saturating_add(active_df_ring_bytes)
-            .saturating_add(step_io_est),
+            .saturating_add(step_io_est)
+            .saturating_add(relay_bytes),
     };
+    // The live reading already includes the loaded draft head. Only the
+    // pre-load estimate needs the additional weight bytes here.
     let weight_delta = (arena.manifest.arena_bytes as usize)
         .saturating_add(vision_weights)
+        .saturating_add(draft_head_bytes)
         .saturating_sub(plan.vram.estimated_weights_bytes as usize);
     let fallback_plan_kv = (plan.vram.kv_cache_bytes as usize).saturating_sub(weight_delta);
     let live = query_live_kv_budget(sess, plan, deferred, fallback_plan_kv);
@@ -130,7 +137,10 @@ pub(super) fn resolve_live_kv_and_swa_budget(
                 _ => 0,
             };
             let prefix_slot_bytes = swa_slot_bytes.saturating_add(df_slot_bytes);
-            let avail_u64 = live.avail_bytes as u64;
+            // Keep the same prefix cuts when TP1 scratch is shared. A new
+            // prefix slot changes which prompt fragments use GEMV vs GEMM.
+            // Credit the freed bytes to the paged KV pool below instead.
+            let avail_u64 = live.avail_bytes.saturating_sub(reused_bytes) as u64;
             let min_kv_bytes =
                 target_live_min_kv_bytes(plan.max_context, block_size, per_blk, avail_u64);
             let (dyn_slots, _) = onecat_plan::compute_unified_prefix_state_slots(
@@ -201,6 +211,7 @@ pub(super) fn resolve_live_kv_and_swa_budget(
             target_free_mib = live.target_free_bytes >> 20,
             deferred_mib = live.deferred_bytes >> 20,
             vision_ws_mib = vision_scratch >> 20,
+            relay_mib = relay_bytes >> 20,
             prefix_slots = num_prefix_state_slots,
             prefix_fixed_mib = prefix_fixed_bytes >> 20,
             kv_avail_mib = kv_bytes >> 20,

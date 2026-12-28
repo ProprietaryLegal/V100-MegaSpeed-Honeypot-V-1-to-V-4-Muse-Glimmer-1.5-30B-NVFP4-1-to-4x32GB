@@ -280,6 +280,11 @@ impl ContinuousScheduler {
             .len()
             .saturating_sub(job.computed_tokens);
         self.running.push(ActiveSequence {
+            chat_copy: self.chat_index(
+                &job.req,
+                job.preempted_generated_tokens.len(),
+                job.computed_tokens,
+            ),
             req: job.req,
             gdn_slot: job.gdn_slot,
             mtp_slot: job.mtp_slot,
@@ -792,6 +797,7 @@ impl ContinuousScheduler {
             mrope_positions: None,
             rope_pos_deltas: Vec::new(),
             lora_adapter_ids: Vec::new(),
+            writes_from: Vec::new(),
         };
         job.in_flight = true;
         Some(LaneChunkTask {

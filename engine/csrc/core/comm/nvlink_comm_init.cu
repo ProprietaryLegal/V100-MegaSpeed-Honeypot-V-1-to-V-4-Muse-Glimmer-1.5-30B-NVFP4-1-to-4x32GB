@@ -446,8 +446,7 @@ void dispatch_alltoall_chunked(int world_size, int blocks, int threads,
 // ---- Kernel 5c: 1-RTT Zero-Fence LL + 32-CTA Pipelined 1-Hop NVLink P2P Pair Exchange ----
 __device__ __forceinline__ void p2p_pair_barrier(
     const P2PDevTable* __restrict__ tbl, uint32_t slot, int self, int peer, uint32_t gen) {
-  __threadfence_system();
-  __syncthreads();
+  __syncthreads();  // the release below covers every thread, see p2p_block_barrier
   if (threadIdx.x == 0) {
     st_release_sys_u32(&tbl->pair_flags[slot][peer][blockIdx.x], gen);
     const uint32_t* my_flag = &tbl->pair_flags[slot][self][blockIdx.x];
@@ -842,6 +841,13 @@ OnecatStatus p2p_recv(OnecatComm comm, void* buf, size_t nbytes,
   return ONECAT_OK;
 }
 
+void p2p_forget_buffers(OnecatComm comm) {
+  auto& g = *comm->p2p_group;
+  std::lock_guard<std::mutex> lk(g.ptr_cache_mu);
+  for (auto& entry : g.ptr_cache[comm->rank]) entry = {};
+  g.ptr_cache_next[comm->rank] = 0;
+}
+
 OnecatStatus p2p_abort(OnecatComm comm) {
   auto& g = *comm->p2p_group;
   if (g.abort_word &&
@@ -849,6 +855,7 @@ OnecatStatus p2p_abort(OnecatComm comm) {
     std::fprintf(stderr, "[1cat-comm] TP group aborted by rank %d\n", static_cast<int>(comm->rank));
   }
   g.copy_path.barrier.abort(comm->rank);
+  g.row_copies.abort(g.device_ids, g.world_size);
   g.fallback_barrier.abort();
   g.bcast_barrier.abort();
   g.gather_barrier.abort();
@@ -1459,6 +1466,7 @@ OnecatStatus onecat_comm_create_local_p2p(const OnecatSession* sessions,
       onecat::comm::preload_comm_direct_push_module(world_size);
       onecat::comm::preload_comm_sandwich_norm_module(world_size);
       onecat::comm::preload_comm_prefill_sandwich_module(world_size);
+      onecat::comm::preload_comm_row_copies_module(world_size);
       if (world_size == 8) {
         onecat::comm::preload_comm_bridge8_module();
       }

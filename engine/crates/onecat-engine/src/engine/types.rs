@@ -131,6 +131,8 @@ pub(super) struct StepDispatch {
     pub(super) token_masks: Vec<Option<(Arc<dyn TokenMaskProvider>, String)>>,
     pub(super) use_restricted_stream: bool,
     pub(super) cancel_gate: Option<Arc<StepCancelGate>>,
+    /// All boards share this pass (`relay.rs`).
+    pub(super) relay: Option<super::relay::RelayPass>,
 }
 
 pub(super) type BtRecyclePool = Arc<Mutex<Vec<Vec<i32>>>>;
@@ -192,6 +194,11 @@ pub(super) enum WorkerCmd {
     EmbedChunk {
         step: Arc<StepInput>,
         hicache_evict_ops: Vec<HiCacheEvictOp>,
+    },
+    /// Joins the boards that read long prompts with this one; answered with `Synced`.
+    JoinRelay {
+        wires: onecat_models::HomeWires,
+        max_step_tokens: usize,
     },
     Sleep,
     Wake,
@@ -426,6 +433,9 @@ pub(super) struct RankInitReport {
     pub(super) mtp_captured_buckets: Vec<usize>,
     pub(super) mtp_lazy_buckets: Vec<usize>,
     pub(super) captured_spec_ks: Vec<(usize, Vec<usize>)>,
+    /// Copied drafts of one chat this rank has recorded a round for, beyond the drafter's own; 0: none.
+    pub(super) wide_copy_steps: usize,
+    pub(super) chooses_width: bool,
     pub(super) free_after_capture: u64,
     pub(super) usable_kv_blocks: usize,
     pub(super) l1_hot_kv_blocks: usize,

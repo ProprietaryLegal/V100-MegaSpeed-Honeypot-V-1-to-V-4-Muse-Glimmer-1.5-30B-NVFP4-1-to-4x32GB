@@ -140,6 +140,12 @@ fn rsi_0049_spec_telemetry_delta_fixed_and_dynamic_k_rates_never_exceed_100pct()
     // Batch 2 (B=4, dynamic K=3): partial accept + EOS/budget trim (proposed=12, accepted=9,
     // verified=13, delivered=7, draft_delivered=5 -> trimmed=6).
     after.record_spec_batch(4, 3, 4, 12, 9, 5, 13, 7, 9_000);
+    // One chat with 15 copied drafts: wider than the table, counted all the same.
+    let mut wide = after.clone();
+    wide.record_spec_batch(1, 15, 1, 15, 15, 15, 16, 16, 12_000);
+    let wide = wide.delta(&after);
+    assert_eq!((wide.wider_rounds, wide.rounds_by_k), (1, [0; 8]));
+    assert_eq!(wide.format_k_dist(), "{>8:1}");
     // Regular non-speculative fallback step (B=2, 2 tokens).
     after.record_regular_decode_step(2, 2, 2_400);
     // Extra large batch (>64) goes into overflow bin 0.

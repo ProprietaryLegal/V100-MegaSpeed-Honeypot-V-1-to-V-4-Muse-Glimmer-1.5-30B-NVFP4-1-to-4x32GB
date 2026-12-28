@@ -11,8 +11,12 @@
 //   - Causal (`is_causal = true`, Qwen4) and bidirectional (`is_causal = false`, Qwen3.8) draft blocks
 
 pub mod capture;
+mod columns;
+mod copy_drafts;
 pub mod ctx_kv;
 pub mod forward;
+pub(crate) mod head;
+mod own_rows;
 pub mod round;
 pub mod weights;
 
@@ -24,6 +28,7 @@ use onecat_plan::KvCodecKind;
 
 use crate::LinearWeight;
 
+pub use own_rows::{SharedRows, rows_in_sight, share_of};
 pub use weights::{detect_dflash2_meta, has_dflash2_weights, parse_dflash2_meta_slice};
 
 /// Canonical `dflash2.meta` / `dflash2.config_meta` `i32` length (22 elements = 88 bytes).
@@ -324,12 +329,14 @@ pub struct DFlash2Shared {
     pub final_norm: DevicePtr,
     pub layers: Vec<DFlash2LayerWeights>,
 
-    pub cos_sin_cache: DeviceBuffer,
+    pub cos_sin_cache: Arc<DeviceBuffer>,
     pub k_caches: Vec<DeviceBuffer>,
     pub v_caches: Vec<DeviceBuffer>,
     pub df_kv_bytes: usize,
     pub df_scale_off: usize,
     pub m8_all_ctx_kv: Option<PackedM8Weight>,
+    /// For `populate_from_own_rows`; `None` until `prepare_own_rows`.
+    ctx_kv_in_one: Option<own_rows::CtxKvInOne>,
 }
 
 /// Private per-lane scratch for tapping target hidden states and writing shared DFlash2 context KV.
@@ -402,11 +409,15 @@ impl DFlash2CtxScratch {
 /// Shared DFlash2 parallel-block speculative decoding engine usable by any 1Cat V2 model runner.
 pub struct SharedDFlash2Engine {
     pub shared: Arc<DFlash2Shared>,
+    pub(crate) draft_mode: super::mg_clock::DraftMode,
+    many_draft_mode: super::mg_clock::DraftMode,
+    pub(crate) draft_arm: i32,
+    projected_head: Option<head::ProjectedHead>,
 
     // Target hidden capture & context KV projection staging buffers (private to Main Path)
     pub d_aux_taps: Vec<DeviceBuffer>,
-    pub d_aux_cat: DeviceBuffer,
-    pub d_ctx_hidden: DeviceBuffer,
+    pub d_aux_cat: Arc<DeviceBuffer>,
+    pub d_ctx_hidden: Arc<DeviceBuffer>,
     pub d_ctx_kv_all: DeviceBuffer,
 
     // Coalesced single-DMA i32 metadata slabs (5 draft slots & 13 verify slots, 256B-aligned)
@@ -461,6 +472,8 @@ pub struct SharedDFlash2Engine {
     pub last_verify_k: usize,
     pub spec_timer: crate::blocks::SpecGpuTimer,
     pub candidate_selector: Option<crate::blocks::SpecCandidateSelector>,
+    /// See `allow_wide_copies`.
+    wide_copy_steps: usize,
     /// Drafter KV kept in the host model's sliding-window ring (`None`: the host's paged blocks).
     pub draft_ring: Option<DFlash2DraftRing>,
     /// Ring slots the draft block writes this round (`eff_b * k1`), staged by the host model.
@@ -498,6 +511,26 @@ impl SharedDFlash2Engine {
     #[inline]
     pub fn max_steps(&self) -> usize {
         self.shared.steps
+    }
+
+    /// Lets one chat have `k` copied drafts verified in a round, more than the drafter writes. The buffers of a round hold the
+    /// rows of the largest batch; `false`, and no such round, where one chat's wide row does not fit into them.
+    pub fn allow_wide_copies(&mut self, k: usize) -> bool {
+        let fits = k <= self.shared.max_batch * self.shared.steps && k < self.shared.max_df_toks;
+        self.wide_copy_steps = if fits && k > self.shared.steps { k } else { 0 };
+        self.wide_copy_steps > 0
+    }
+
+    /// Copied drafts one chat can have verified in a round; 0: no more than the drafter writes.
+    #[inline]
+    pub fn wide_copy_steps(&self) -> usize {
+        self.wide_copy_steps
+    }
+
+    /// The most drafts a round can have, whoever proposes them.
+    #[inline]
+    pub(crate) fn widest_steps(&self) -> usize {
+        self.shared.steps.max(self.wide_copy_steps)
     }
 
     #[inline]

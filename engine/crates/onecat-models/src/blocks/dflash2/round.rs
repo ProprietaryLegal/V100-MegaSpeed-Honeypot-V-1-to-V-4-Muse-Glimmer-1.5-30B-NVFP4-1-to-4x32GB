@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 1CatAI and contributors
 // 1Cat-vLLM 2.2.1 — Shared DFlash2 round orchestration, Dynamic-K verify prep, and post-verify sync (safe Rust).
 
+use std::ops::Range;
+
 use anyhow::{Result, bail};
 use onecat_ops::mem as ops_mem;
 use onecat_ops::spec as ops_spec;
@@ -9,10 +11,11 @@ use onecat_ops::{Comm, DeviceBuffer, DeviceMutPtr, DevicePtr, GraphCache, Onecat
 
 use crate::blocks::{HybridGdnPool, UnifiedLmHead};
 use crate::{
-    MTP_DRAFT_GRAPH_BASE, MTP_SYNC_GRAPH_BASE, MTP_VERIFY_GRAPH_BASE, MtpRoundInput, MtpSyncInput,
-    spec_graph_key,
+    DraftTree, MTP_DRAFT_GRAPH_BASE, MTP_SYNC_GRAPH_BASE, MTP_VERIFY_GRAPH_BASE, MtpRoundInput,
+    MtpSyncInput, spec_graph_key,
 };
 
+use super::copy_drafts::Proposal;
 use super::{DFlash2RoundLayout, SharedDFlash2Engine};
 
 impl SharedDFlash2Engine {
@@ -25,7 +28,7 @@ impl SharedDFlash2Engine {
         bucket_size: Option<usize>,
     ) -> DFlash2RoundLayout {
         let actual_b = round.num_seqs.max(0) as usize;
-        let active_k = (round.mtp_steps as usize).clamp(1, self.shared.steps);
+        let active_k = (round.mtp_steps as usize).clamp(1, self.widest_steps());
         let k1 = active_k + 1;
         let has_rope_delta = round.rope_pos_deltas.iter().any(|&d| d != 0);
         let use_graph = !has_rope_delta
@@ -34,8 +37,9 @@ impl SharedDFlash2Engine {
                     spec_graph_key(MTP_DRAFT_GRAPH_BASE, b, active_k, self.shared.steps);
                 let verify_key =
                     spec_graph_key(MTP_VERIFY_GRAPH_BASE, b, active_k, self.shared.steps);
+                // The drafter rests in a round wider than its own.
                 b <= self.shared.max_batch
-                    && graph_cache.has(draft_key)
+                    && (active_k > self.shared.steps || graph_cache.has(draft_key))
                     && graph_cache.has(verify_key)
             });
         let eff_b = if use_graph {
@@ -184,6 +188,61 @@ impl SharedDFlash2Engine {
         })
     }
 
+    /// Fills `d_draft_out_ids`: the drafter's proposals, and in the rows of `round.copy_drafts` the chat's own earlier text.
+    /// The drafter rests when that text stands in for every live row; its context KV comes from the sync graph either way.
+    #[allow(clippy::too_many_arguments)]
+    fn propose(
+        &mut self,
+        sess: &Session,
+        comm: Option<&Comm>,
+        graph_cache: &GraphCache,
+        embed_tokens: DevicePtr,
+        lm_head: &UnifiedLmHead,
+        round: &MtpRoundInput,
+        layout: DFlash2RoundLayout,
+        d_block_table: &DeviceBuffer,
+        d_workspace: &DeviceBuffer,
+        stream: OnecatStream,
+    ) -> Result<()> {
+        let proposal = Proposal::plan(
+            &round.copy_drafts,
+            layout.actual_b,
+            layout.active_k,
+            self.shared.host.vocab_size,
+        )?;
+        if proposal.needs_model() && layout.active_k > self.shared.steps {
+            bail!(
+                "DFlash2: {} drafts asked for, the drafter writes {}",
+                layout.active_k,
+                self.shared.steps
+            );
+        }
+        if proposal.needs_model() && layout.use_graph {
+            let draft_key = spec_graph_key(
+                MTP_DRAFT_GRAPH_BASE,
+                layout.eff_b,
+                layout.active_k,
+                self.shared.steps,
+            );
+            graph_cache.launch(draft_key | self.draft_graph_bit(self.draft_arm), stream)?;
+        } else if proposal.needs_model() {
+            self.forward_draft(
+                sess,
+                comm,
+                embed_tokens,
+                lm_head,
+                d_block_table,
+                d_workspace,
+                layout.eff_b,
+                layout.active_k,
+                round.max_kv_len,
+                layout.dst_stride as i32,
+                stream,
+            )?;
+        }
+        proposal.upload(self, layout.eff_b, layout.active_k, stream)
+    }
+
     /// Standard single-call host hook: prepares draft metadata, runs DFlash2 parallel draft
     /// (CUDA Graph when Fixed-K + bucketed, eager otherwise — including Dynamic-K), reads drafted
     /// tokens to host, fills the 13-slot Target Verify slab (with optional `HybridGdnPool` 3-in-1
@@ -207,29 +266,18 @@ impl SharedDFlash2Engine {
             self.prepare_draft_round(sess, graph_cache, round, bucket_size, d_block_table, stream)?;
 
         self.spec_timer.mark_start(sess, stream)?;
-        if layout.use_graph {
-            let draft_key = spec_graph_key(
-                MTP_DRAFT_GRAPH_BASE,
-                layout.eff_b,
-                layout.active_k,
-                self.shared.steps,
-            );
-            graph_cache.launch(draft_key, stream)?;
-        } else {
-            self.forward_draft(
-                sess,
-                comm,
-                embed_tokens,
-                lm_head,
-                d_block_table,
-                d_workspace,
-                layout.eff_b,
-                layout.active_k,
-                round.max_kv_len,
-                layout.dst_stride as i32,
-                stream,
-            )?;
-        }
+        self.propose(
+            sess,
+            comm,
+            graph_cache,
+            embed_tokens,
+            lm_head,
+            round,
+            layout,
+            d_block_table,
+            d_workspace,
+            stream,
+        )?;
         self.spec_timer.mark_after_draft(stream)?;
 
         self.read_draft_ids_to_host(layout.eff_b, layout.active_k, stream)?;
@@ -287,29 +335,18 @@ impl SharedDFlash2Engine {
 
         self.ver_meta_safe_ev.record(stream)?;
         self.spec_timer.mark_start(sess, stream)?;
-        if layout.use_graph {
-            let draft_key = spec_graph_key(
-                MTP_DRAFT_GRAPH_BASE,
-                layout.eff_b,
-                layout.active_k,
-                self.shared.steps,
-            );
-            graph_cache.launch(draft_key, stream)?;
-        } else {
-            self.forward_draft(
-                sess,
-                comm,
-                embed_tokens,
-                lm_head,
-                d_block_table,
-                d_workspace,
-                layout.eff_b,
-                layout.active_k,
-                round.max_kv_len,
-                layout.dst_stride as i32,
-                stream,
-            )?;
-        }
+        self.propose(
+            sess,
+            comm,
+            graph_cache,
+            embed_tokens,
+            lm_head,
+            round,
+            layout,
+            d_block_table,
+            d_workspace,
+            stream,
+        )?;
         self.spec_timer.mark_after_draft(stream)?;
         self.draft_ids_ready_ev.record(stream)?;
 
@@ -458,6 +495,87 @@ impl SharedDFlash2Engine {
         self.h_ver_meta_slab[6 * s + eff_b] = (eff_b * k1) as i32;
     }
 
+    /// Sets the check up again for the first `k` drafts of a chat that is alone, after the round was prepared for all of them.
+    /// The verify slab was on its way already: it has arrived before its host side is written again.
+    pub fn narrow_verify(
+        &mut self,
+        round: &MtpRoundInput,
+        layout: DFlash2RoundLayout,
+        k: usize,
+        stream: OnecatStream,
+    ) -> Result<DFlash2RoundLayout> {
+        if layout.actual_b != 1 || layout.eff_b != 1 || !(1..=layout.active_k).contains(&k) {
+            bail!(
+                "DFlash2: {k} of {} drafts cannot be checked for {} chats in {} rows",
+                layout.active_k,
+                layout.actual_b,
+                layout.eff_b
+            );
+        }
+        if k == layout.active_k {
+            return Ok(layout);
+        }
+        let layout = DFlash2RoundLayout {
+            active_k: k,
+            k1: k + 1,
+            ..layout
+        };
+        self.ver_meta_h2d_done_ev.sync()?;
+        self.last_verify_k = k;
+        self.fill_verify_meta_slab(None, round, layout, false);
+        self.upload_verify_meta_slab(layout.has_rope_delta, stream)?;
+        if !layout.use_graph {
+            self.scatter_draft_tokens_to_verify(layout.eff_b, k, stream)?;
+        }
+        Ok(layout)
+    }
+
+    /// As `narrow_verify`, for the drafts of `tree` instead of the drafter's own path: its words, and positions by depth.
+    /// Every row keeps its place in the memory.
+    pub fn plant_verify(
+        &mut self,
+        sess: &Session,
+        round: &MtpRoundInput,
+        layout: DFlash2RoundLayout,
+        tree: &DraftTree,
+        stream: OnecatStream,
+    ) -> Result<DFlash2RoundLayout> {
+        let k = tree.drafts();
+        if layout.actual_b != 1 || layout.eff_b != 1 || !(1..=layout.active_k).contains(&k) {
+            bail!(
+                "DFlash2: a tree of {k} drafts for {} chats and {} drafts",
+                layout.actual_b,
+                layout.active_k
+            );
+        }
+        let layout = DFlash2RoundLayout {
+            active_k: k,
+            k1: k + 1,
+            ..layout
+        };
+        self.ver_meta_h2d_done_ev.sync()?;
+        // The drafter's own path is on its way to the same host words.
+        self.finish_pending_draft_d2h(sess)?;
+        self.last_verify_k = k;
+        self.fill_verify_meta_slab(None, round, layout, false);
+        let s = self.meta_slot_elems;
+        for (row, depth) in tree.depths().into_iter().enumerate() {
+            for slot in [1, 12] {
+                self.h_ver_meta_slab[slot * s + row] += depth as i32 - row as i32;
+            }
+        }
+        self.upload_verify_meta_slab(layout.has_rope_delta, stream)?;
+        for (id, word) in self.h_draft_ids.iter_mut().zip(tree.words()) {
+            *id = word;
+        }
+        self.d_draft_out_ids
+            .copy_from_host_slice(&self.h_draft_ids[..k], stream)?;
+        if !layout.use_graph {
+            self.scatter_draft_tokens_to_verify(layout.eff_b, k, stream)?;
+        }
+        Ok(layout)
+    }
+
     /// Uploads `self.h_ver_meta_slab` (12 slots when no RoPE delta, 13 slots with RoPE delta).
     pub fn upload_verify_meta_slab(
         &self,
@@ -559,6 +677,29 @@ impl SharedDFlash2Engine {
         )
     }
 
+    /// `prefill_sync` for some rows of the pass only.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prefill_sync_rows(
+        &self,
+        sess: &Session,
+        rows: Range<usize>,
+        positions_ptr: DevicePtr,
+        slot_mapping_ptr: DevicePtr,
+        d_workspace: &DeviceBuffer,
+        stream: OnecatStream,
+    ) -> Result<()> {
+        self.shared.populate(
+            sess,
+            &self.ctx_scratch_ref(),
+            rows,
+            positions_ptr,
+            slot_mapping_ptr,
+            d_workspace,
+            None,
+            stream,
+        )
+    }
+
     /// Commits optional `HybridGdnPool` verify acceptance and populates DFlash2 context KV when it
     /// was not already overlapped during greedy Target Verify (e.g. non-greedy `materialize_logits`).
     #[allow(clippy::too_many_arguments)]
@@ -585,8 +726,8 @@ impl SharedDFlash2Engine {
             self.sync_launched_in_round = false;
             return Ok(());
         }
-        let sync_k = (sync.mtp_steps as usize).clamp(1, self.shared.steps);
-        let verified_k = self.last_verify_k.clamp(1, self.shared.steps);
+        let sync_k = (sync.mtp_steps as usize).clamp(1, self.widest_steps());
+        let verified_k = self.last_verify_k.clamp(1, self.widest_steps());
         let k1 = verified_k + 1;
         let eff_b = self.last_verify_eff_b;
         if eff_b == 0 {

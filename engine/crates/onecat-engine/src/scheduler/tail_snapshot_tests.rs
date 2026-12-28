@@ -570,3 +570,169 @@ fn prefill_lane_defers_prompts_with_premix_l2_state_hit_to_main_path() {
         "Prefill Lane must not admit a prompt requiring Premix L2 state promotion"
     );
 }
+
+#[test]
+fn long_window_prompt_reuses_the_block_before_an_edited_suffix_when_slots_allow() {
+    for (slots, expected) in [(3, 65_536), (8, 131_056)] {
+        let pool = PagedKvPool::new(34_525, 16, true);
+        let mut s = ContinuousScheduler::new(pool, 1, 1, 4096, 266_240, true, 0, 0, vec![63])
+            .with_hybrid_prefix_cache_kind(1, slots, true)
+            .with_tail_snapshots(true)
+            .with_sparse_checkpoint_policy(
+                SparseCheckpointPolicy::sparse_default()
+                    .with_retention_interval(DEFAULT_HYBRID_RETENTION_INTERVAL_TOKENS),
+            );
+        let mut first = prompt(131_078, 3);
+        first[131_075] = 63;
+        let mut next = first[..131_062].to_vec();
+        next.extend(prompt(65_546, 11));
+        let saved = run(&mut s, 1, first, 39);
+        let hit = run(&mut s, 2, next, 1);
+        assert_eq!(hit.cached, expected, "{:?}", saved.tail_saves);
+        assert!(saved.tail_saves.iter().any(|s| s.2 == 131_072));
+        assert!(saved.tail_saves.iter().any(|s| s.2 == 65_536));
+    }
+}
+
+/// Who goes on from a saved state, or writes behind the prompt, looks back from there: a drafter that is
+/// given only the rows before `writes_from` must have been told of every one of these places in time.
+#[test]
+fn every_pass_names_the_places_somebody_may_write_from() {
+    const LEN: i32 = 10_000;
+    let mut s = sched(true);
+    let (tx, _rx) = mpsc::unbounded_channel();
+    s.enqueue(request(1, prompt(LEN as usize, 5), 1, tx));
+    let tok = tokenizer();
+    let (mut passes, mut places) = (Vec::new(), vec![LEN]);
+    while let Some(ScheduledWork::Standard(step)) = s.schedule_next() {
+        if !step.input.is_pure_decode {
+            passes.push((step.input.positions[0], step.input.writes_from.clone()));
+            places.extend(step.deferred_tail_saves.iter().map(|save| save.2));
+        }
+        let sampled = vec![7i32; step.seqs.len()];
+        s.commit_step(&step, &sampled, &tok);
+    }
+    assert!(passes.len() > 2, "{passes:?}");
+    assert!(places.len() > 1, "no state was saved");
+    for (start, named) in &passes {
+        for place in places.iter().filter(|&place| place > start) {
+            assert!(
+                named.contains(&(place - start)),
+                "the pass from {start} on names {named:?}, not {place}"
+            );
+        }
+    }
+}
+
+/// A request that comes while a prompt is read adds a state where the two part. Who goes on from there looks
+/// back over a window into the passes that are done: every row of it must have been among those that they were
+/// told to keep.
+#[test]
+fn a_request_that_comes_during_the_prompt_finds_the_whole_window_before_the_fork() {
+    const LEN: usize = 20_000;
+    const WINDOW: i32 = 2_048;
+    // The passes done when the second request comes, and the tokens that it has in common with the first.
+    for (done, common) in [
+        (1usize, 4_208usize),
+        (1, 5_008),
+        (2, 8_208),
+        (2, 10_000),
+        (3, 13_008),
+    ] {
+        let mut s = sched(true);
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let first = prompt(LEN, 5);
+        s.enqueue(request(1, first.clone(), 1, tx.clone()));
+        let tok = tokenizer();
+        let (mut passes, mut places) = (Vec::new(), Vec::new());
+        while let Some(ScheduledWork::Standard(step)) = s.schedule_next() {
+            if !step.input.is_pure_decode && step.seqs.iter().any(|m| m.seq_id == 1) {
+                let own = step.input.state_slots[0];
+                let saves = step.deferred_tail_saves.iter().filter(|v| v.0 == own);
+                places.extend(saves.map(|save| save.2));
+                let at = step.input.positions[0];
+                passes.push((
+                    at,
+                    at + step.input.num_tokens,
+                    step.input.writes_from.clone(),
+                ));
+            }
+            let sampled = vec![7i32; step.seqs.len()];
+            s.commit_step(&step, &sampled, &tok);
+            if passes.len() == done && s.waiting.is_empty() && s.running.len() == 1 {
+                let mut second = first[..common].to_vec();
+                second.extend(prompt(25_000, 17).iter().map(|t| 60 - t));
+                s.enqueue(request(2, second, 1, tx.clone()));
+            }
+        }
+        let fork = (common / 16 * 16) as i32;
+        assert!(places.contains(&fork), "no state at {fork}: {places:?}");
+        for &(start, end, ref named) in &passes {
+            for &place in &places {
+                for row in (place - WINDOW).max(start)..place.min(end) {
+                    let kept = |w: &i32| (start + w - WINDOW..start + w).contains(&row);
+                    assert!(
+                        named.is_empty() || named.iter().any(kept),
+                        "row {row} before {place} is left out by the pass {start}..{end}, which names {named:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The places are counted from the first row of the one prompt; a pass of two prompts names none, and the
+/// drafter takes all its rows.
+#[test]
+fn a_pass_of_two_prompts_names_no_place() {
+    let mut s = sched(true);
+    let (tx, _rx) = mpsc::unbounded_channel();
+    s.enqueue(request(1, prompt(100, 3), 1, tx.clone()));
+    s.enqueue(request(2, prompt(100, 8), 1, tx));
+    let Some(ScheduledWork::Standard(step)) = s.schedule_next() else {
+        panic!("nothing to do");
+    };
+    assert_eq!(step.input.num_seqs, 2);
+    assert!(
+        step.input.writes_from.is_empty(),
+        "{:?}",
+        step.input.writes_from
+    );
+}
+
+/// Chats whose answers come back without their thinking part go on from the state of their last question,
+/// not from the end of the answer. With few slots too, and when they take turns.
+#[test]
+fn chats_without_their_thinking_go_on_from_their_last_question_with_few_slots() {
+    for (slots, chats) in [(2usize, 1i32), (2, 3), (3, 3), (4, 3)] {
+        let mut s = ContinuousScheduler::new(
+            PagedKvPool::new(4096, 16, true),
+            ACTIVE,
+            4,
+            4096,
+            262_144,
+            true,
+            0,
+            0,
+            vec![63],
+        )
+        .with_hybrid_prefix_cache(PREFIX_START, slots)
+        .with_sparse_checkpoint_policy(
+            SparseCheckpointPolicy::sparse_default()
+                .with_retention_interval(DEFAULT_HYBRID_RETENTION_INTERVAL_TOKENS),
+        )
+        .with_tail_snapshots(true)
+        .with_l2_state_cache(32);
+        let mut asked: Vec<Vec<i32>> = (0..chats).map(|c| prompt(400, 3 + c)).collect();
+        let (mut id, mut had) = (0u64, vec![0usize; chats as usize]);
+        for turn in 1..=5 {
+            for (chat, had) in asked.iter_mut().zip(&mut had) {
+                id += 1;
+                let r = steps(&mut s, id, chat.clone(), 60);
+                assert_eq!(r.cached, *had, "{slots} slots, {chats} chats, turn {turn}");
+                *had = (chat.len() - 1) / 16 * 16;
+                chat.extend(prompt(130, 11 + turn));
+            }
+        }
+    }
+}

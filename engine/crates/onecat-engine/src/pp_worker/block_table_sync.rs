@@ -220,6 +220,7 @@ mod tests {
         }
         StepInput {
             lora_adapter_ids: Vec::new(),
+            writes_from: Vec::new(),
             token_ids: vec![1; b],
             positions: seq_lens.iter().map(|&l| l - 1).collect(),
             slot_mapping: Vec::new(),

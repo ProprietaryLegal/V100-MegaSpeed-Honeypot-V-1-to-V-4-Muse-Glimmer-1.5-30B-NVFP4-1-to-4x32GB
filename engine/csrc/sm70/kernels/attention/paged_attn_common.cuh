@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Copyright (c) 2025-2026 1CatAI and contributors
-// 1Cat-vLLM 2.0.0 — Volta SM70 PagedAttention m8n8k4 helpers layered over paged_attn_core.cuh.
+// 1Cat-vLLM 2.0.0 — Volta SM70 PagedAttention m8n8k4 helpers layered over paged_attn_core.cuh. Changed by PLI Labs in 2026.
 #pragma once
 
 #include "kernels/attention/paged_attn_core.cuh"
@@ -326,11 +326,13 @@ static __device__ __forceinline__ void pv_accumulate_2tiles(
   }
 }
 
+// Unroll all eight steps when the caller has the registers to spare.
+template<int Unroll = 2>
 static __device__ __forceinline__ void pv_accumulate_4tiles(
     MmaTile8x32& t0, MmaTile8x32& t1, MmaTile8x32& t2, MmaTile8x32& t3,
     const __half* __restrict__ s_p_row, const __half* __restrict__ s_kv,
     int32_t base_c4, int32_t v_k_sub) {
-#pragma unroll 2
+#pragma unroll Unroll
   for (int32_t kt = 0; kt < 32; kt += 4) {
     const uint2 pa = *reinterpret_cast<const uint2*>(s_p_row + kt);
     const int32_t v_row = kt + v_k_sub;

@@ -8,6 +8,8 @@ use super::spec_cost::{MAX_K, RoundCosts, Shape};
 
 const INIT_ACCEPT_EMA: f32 = 0.80;
 const EMA_ALPHA: f32 = 0.25;
+const INIT_WORDS: f32 = 3.0;
+const WORDS_ALPHA: f32 = 0.1;
 /// Consecutive rounds required below/above threshold before changing tier (prevents thrashing).
 const HYSTERESIS_STREAK: u8 = 2;
 
@@ -27,6 +29,8 @@ const RECOVER_WIDE_TO_MID_THRESHOLD: f32 = 0.40;
 #[derive(Debug, Clone, Copy)]
 struct SeqSpecState {
     ema: f32,
+    /// Words a round lately.
+    words: f32,
     survival: [f32; MAX_K],
     active_k: usize,
     low_streak: u8,
@@ -177,6 +181,7 @@ impl AdaptiveSpecController {
     fn default_state(&self) -> SeqSpecState {
         SeqSpecState {
             ema: INIT_ACCEPT_EMA,
+            words: INIT_WORDS,
             survival: [INIT_ACCEPT_EMA; MAX_K],
             active_k: self.max_k,
             low_streak: 0,
@@ -278,6 +283,7 @@ impl AdaptiveSpecController {
         let default = self.default_state();
         let mut st = self.seq_states.get(&seq_id).copied().unwrap_or(default);
         st.ema = st.ema * (1.0 - self.ema_alpha) + rate * self.ema_alpha;
+        st.words += WORDS_ALPHA * (accepted_drafts.min(drafted_k) as f32 + 1.0 - st.words);
         // Conditional acceptance at position i is observable only if i was reached.
         let capped_accept = accepted_drafts.min(drafted_k);
         for (i, p) in st
@@ -384,6 +390,11 @@ impl AdaptiveSpecController {
             self.costs.overrides += 1;
         }
         selected
+    }
+
+    /// Words this chat has lately gained a round.
+    pub(super) fn words_a_round(&self, seq_id: u64) -> f32 {
+        self.seq_states.get(&seq_id).map_or(INIT_WORDS, |s| s.words)
     }
 
     /// Evicts per-sequence EMA state when a sequence finishes, cancels, or is preempted.

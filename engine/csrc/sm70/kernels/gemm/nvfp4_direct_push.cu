@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-// Modified by 1CatAI. Incorporated vLLM portions retain Apache-2.0. See NOTICE.
+// Modified by 1CatAI, and by PLI Labs in 2026. Incorporated vLLM portions retain Apache-2.0. See NOTICE.
 // 1Cat-vLLM 2.0.0 — L2 NVFP4 QPN2 DirectPush, Coop Batch, Split4, QKVZ+BA & M1 Argmax (SM70).
 // STRICT HYGIENE: Zero Torch / ATen / c10 / Python. Zero env lookups. lmem == 0.
 
 #include "dense_tiled_hmma.cuh"
 #include "nvfp4_qpn2_sota.cuh"
+#include "nvfp4_split_rows.cuh"
 
 namespace {
 
@@ -1248,6 +1249,9 @@ extern "C" OnecatStatus onecat_nvfp4_gemm_qpn2_split4(
       return pst;
     }
     packed_in = ws_k16;
+  }
+  if (onecat::sm70::nvfp4_detail::use_split_rows(*desc)) {
+    return onecat::sm70::nvfp4_detail::launch_split_rows(*desc, packed_in, cu_stream);
   }
 
   DirectPushMailbox empty_mb{};

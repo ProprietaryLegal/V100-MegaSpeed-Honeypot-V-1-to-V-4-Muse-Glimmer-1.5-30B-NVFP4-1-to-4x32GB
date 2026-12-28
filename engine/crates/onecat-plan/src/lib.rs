@@ -12,6 +12,7 @@ pub mod host_kv_budget;
 pub mod inkling2_layout;
 pub mod lane;
 mod lane_policy;
+mod mg_switch;
 pub mod mistral5_config;
 pub mod model_config;
 pub mod plan;
@@ -46,6 +47,7 @@ pub use host_kv_budget::{
 };
 pub use inkling2_layout::{Inkling2CacheLayout, LoopBlendSelection};
 pub use lane::{PrefillLanePlan, PrefillLaneTier};
+pub use mg_switch::mg_switch;
 pub use model_config::{LayerKind, ModelConfig, ModelFamily, QuantScheme};
 pub use plan::{
     ContextCapacityBounds, DEFAULT_GRAPH_BUCKETS, KernelSelection, SM70ExecutionPlan, VramBudget,

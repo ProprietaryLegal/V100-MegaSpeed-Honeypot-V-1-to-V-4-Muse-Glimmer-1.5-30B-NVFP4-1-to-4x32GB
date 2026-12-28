@@ -231,6 +231,7 @@ impl Cluster {
         let step = PpStepWire {
             input: StepInput {
                 lora_adapter_ids: Vec::new(),
+                writes_from: Vec::new(),
                 token_ids,
                 positions,
                 slot_mapping: Vec::new(),

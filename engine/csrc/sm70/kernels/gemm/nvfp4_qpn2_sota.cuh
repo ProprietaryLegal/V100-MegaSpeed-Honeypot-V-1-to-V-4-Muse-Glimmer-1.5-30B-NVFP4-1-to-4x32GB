@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-// Modified by 1CatAI. The TurboMind-derived decoder retains Apache-2.0. See NOTICE.
+// Modified by 1CatAI, and by PLI Labs in 2026. The TurboMind-derived decoder retains Apache-2.0. See NOTICE.
 // 1Cat-vLLM 2.0.0 — Internal SM70 NVFP4 QPN2 decode & Stream-K building blocks.
-// Solely owned by nvfp4_qpn2_sota.cu and nvfp4_direct_push.cu.
+// Shared by the full, direct-push, column and shortlisted QPN2 products.
 // STRICT HYGIENE: Zero Torch / ATen / c10 / Python. Zero env lookups. lmem == 0.
 #pragma once
 
@@ -37,7 +37,7 @@ static __device__ __forceinline__ void dequant_e2m1x8_qpn2_prmt(
   out3 = __hmul2(*reinterpret_cast<const half2*>(&v3), scale_h2);
 }
 
-template <int TileCols, int KUnroll, bool UsePrmt = false>
+template <int TileCols, int KUnroll, bool UsePrmt = false, int Stride = 32>
 static __device__ __forceinline__ void qpn2_hmma_kloop_m8(
     const uint2* code_ptr, const uint8_t* scale_ptr, const half* a_ptr,
     int n_groups, MmaAcc8& acc0, MmaAcc8& acc1) {
@@ -70,16 +70,16 @@ static __device__ __forceinline__ void qpn2_hmma_kloop_m8(
   if (n_groups >= 1) {
     uint2 q0 = __ldcs(code_ptr);
     uint8_t s0 = __ldcs(scale_ptr);
-    code_ptr += 32;
-    scale_ptr += 32;
+    code_ptr += Stride;
+    scale_ptr += Stride;
     const int body = n_groups - 1;
     constexpr int kUnroll = KUnroll;
 #pragma unroll kUnroll
     for (int it = 0; it < body; ++it) {
       const uint2 q1 = __ldcs(code_ptr);
       const uint8_t s1 = __ldcs(scale_ptr);
-      code_ptr += 32;
-      scale_ptr += 32;
+      code_ptr += Stride;
+      scale_ptr += Stride;
       compute_group(q0, s0);
       q0 = q1;
       s0 = s1;

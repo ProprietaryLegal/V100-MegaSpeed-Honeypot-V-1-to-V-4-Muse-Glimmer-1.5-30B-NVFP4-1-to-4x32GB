@@ -479,6 +479,7 @@ fn build_prefill_sub_step(
     PpStepWire {
         input: StepInput {
             lora_adapter_ids: Vec::new(),
+            writes_from: Vec::new(),
             token_ids: step.input.token_ids[range.clone()].to_vec(),
             positions: step.input.positions[range.clone()].to_vec(),
             slot_mapping: Vec::new(),

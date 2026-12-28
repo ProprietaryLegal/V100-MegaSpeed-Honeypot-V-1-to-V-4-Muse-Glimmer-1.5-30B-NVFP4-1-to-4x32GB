@@ -288,6 +288,7 @@ mod tests {
             mrope_positions: None,
             rope_pos_deltas: vec![],
             lora_adapter_ids: vec![],
+            writes_from: Vec::new(),
         };
         drafter.observe_prefill(&step, &[]);
 
@@ -308,6 +309,7 @@ mod tests {
             accept_indices: vec![2],
             mtp_seq_slots: vec![3],
             bucket_size: None,
+            kept_rows: Vec::new(),
         };
         drafter.observe_sync(&sync);
         drafter.draft_for_slot(3, 70, 3, &mut out[..3]);

@@ -22,9 +22,11 @@ use super::lane_boot::{
     pump_prefill_lane,
 };
 use super::lane_worker::LaneWorkerPool;
+use super::relay::RelayCrew;
 use super::single_node_control::{
-    CoordinatorExitGuard, PendingAck, PendingControls, absorb_awake_controls, drain_pending_acks,
-    process_awake_controls, recv_rank0_tokens, requeue_unexecuted_step_ops, run_sleeping_iteration,
+    CoordinatorExitGuard, PendingAck, PendingControls, absorb_awake_controls,
+    drain_acks_ahead_of_relay, drain_pending_acks, process_awake_controls, recv_rank0_tokens,
+    requeue_unexecuted_step_ops, run_sleeping_iteration,
 };
 use super::single_node_dispatch::{
     DispatchOpts, InFlightWork, LookaheadCtx, RoundWakePacer, broadcast_cmd, commit_standard_step,
@@ -52,9 +54,44 @@ fn finish_standard_tail(
 }
 
 const STATS_PUBLISH_INTERVAL: Duration = Duration::from_millis(50);
+/// The step time of `commit_standard_step` from which the scheduler learns nothing.
+const NOT_MEASURED: f64 = 0.0;
 
+/// The loop of a server on one board.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
+    scheduler: ContinuousScheduler,
+    sched_cfg: SchedulerRebuildConfig,
+    shared: Arc<SharedState>,
+    tokenizer: Arc<T>,
+    worker_txs: Vec<std_mpsc::Sender<WorkerCmd>>,
+    worker_done_rxs: Vec<std_mpsc::Receiver<Result<WorkerResult>>>,
+    graph_buckets: Vec<usize>,
+    mtp_graph_buckets: Vec<usize>,
+    mtp_steps: usize,
+    graph_max_kv_len: i32,
+    lane_pool: Option<LaneWorkerPool>,
+) {
+    coordinator_loop_over_boards(
+        scheduler,
+        sched_cfg,
+        shared,
+        tokenizer,
+        worker_txs,
+        worker_done_rxs,
+        graph_buckets,
+        mtp_graph_buckets,
+        mtp_steps,
+        graph_max_kv_len,
+        lane_pool,
+        None,
+    );
+}
+
+/// The loop of a server; `relay` are the boards that read long prompts with this one.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn coordinator_loop_over_boards<T: TokenizerDecode + 'static>(
     mut scheduler: ContinuousScheduler,
     sched_cfg: SchedulerRebuildConfig,
     shared: Arc<SharedState>,
@@ -66,6 +103,7 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
     mut mtp_steps: usize,
     mut graph_max_kv_len: i32,
     mut lane_pool: Option<LaneWorkerPool>,
+    mut relay: Option<RelayCrew>,
 ) {
     let exit_guard = CoordinatorExitGuard::new(&shared);
     if worker_done_rxs.is_empty() {
@@ -151,7 +189,18 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
     macro_rules! dispatch_next {
         ($work:expr) => {{
             let is_mtp = matches!(&$work, ScheduledWork::MtpRound(_));
+            let shared_pass = match (&$work, relay.as_mut()) {
+                (ScheduledWork::Standard(step), Some(crew)) => crew
+                    .takes(step, scheduler.has_active_kv_overflow())
+                    .map(|pass| (crew, pass)),
+                _ => None,
+            };
             if !is_mtp && !flush_deferred_sync!() {
+                false
+            } else if shared_pass.as_ref().is_some_and(|(_, pass)| pass.refill)
+                // Home writes into the helpers' memory: they must be through with every pass before.
+                && !drain_pending_acks(&worker_done_rxs, &mut pending_acks)
+            {
                 false
             } else {
                 let prev_sync = if is_mtp {
@@ -201,6 +250,7 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
                     &mtp_graph_buckets,
                     &la_ctx,
                     DispatchOpts {
+                        relay: shared_pass,
                         use_restricted_stream: use_restricted,
                         prev_sync,
                         bt_recycle: is_mtp.then(|| Arc::clone(&bt_recycle)),
@@ -382,13 +432,22 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
         if !pending_emissions.is_empty() {
             scheduler.flush_emissions(std::mem::take(&mut pending_emissions), &tokenizer);
         }
-        let drained_mtp_sync = pending_acks.contains(&PendingAck::MtpSyncAll);
-        if !pending_acks.is_empty() && !drain_pending_acks(&worker_done_rxs, &mut pending_acks) {
+        // The boards go on with a relayed pass while the ones before it are under way; anything else waits for them.
+        let runs_ahead = cur.relay.is_some_and(|pass| pass.runs_ahead);
+        let drained_others = pending_acks
+            .iter()
+            .any(|ack| matches!(ack, PendingAck::MtpSyncAll | PendingAck::RelayedPass));
+        let drained = if runs_ahead {
+            drain_acks_ahead_of_relay(&worker_done_rxs, &mut pending_acks)
+        } else {
+            drain_pending_acks(&worker_done_rxs, &mut pending_acks)
+        };
+        if !drained {
             fatal_exit = true;
             break;
         }
         scheduler.retire_sync_sample();
-        if drained_mtp_sync {
+        if drained_others {
             cur.started_at = Instant::now();
         }
         if metrics.dirty && metrics.last_publish.elapsed() >= STATS_PUBLISH_INTERVAL {
@@ -415,6 +474,26 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
         }
 
         match cur.work {
+            ScheduledWork::Standard(scheduled) if runs_ahead => {
+                mtp_pacer.reset();
+                pending_acks.push_back(PendingAck::RelayedPass);
+                if !relay.as_ref().is_some_and(RelayCrew::first_board_started) {
+                    shared.gpu_step_tokens.store(0, Ordering::Release);
+                    fatal_exit = true;
+                    break;
+                }
+                commit_standard_step(
+                    &mut scheduler,
+                    &scheduled,
+                    &vec![0; scheduled.seqs.len()],
+                    None,
+                    &tokenizer,
+                    (&mut pending_emissions, &mut seq_generated, &mut metrics),
+                    NOT_MEASURED,
+                );
+                shared.gpu_step_tokens.store(0, Ordering::Release);
+                shared.record_progress(true);
+            }
             ScheduledWork::Standard(scheduled) => {
                 mtp_pacer.reset();
                 let Some(reply) = recv_rank0_tokens_with_adoption(
@@ -439,6 +518,11 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
                     fatal_exit = true;
                     break;
                 }
+                // Card 0 may answer although a helper has failed another card of home: nothing goes out before all have ended.
+                if cur.relay.is_some() && !drain_pending_acks(&worker_done_rxs, &mut pending_acks) {
+                    fatal_exit = true;
+                    break;
+                }
                 if let Some((sampled_tokens, step_logprobs, lookahead_launched)) = reply {
                     commit_standard_step(
                         &mut scheduler,
@@ -447,7 +531,12 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
                         step_logprobs.as_deref(),
                         &tokenizer,
                         (&mut pending_emissions, &mut seq_generated, &mut metrics),
-                        cur.started_at.elapsed().as_secs_f64(),
+                        // What a pass costs over several boards says nothing about one on home alone.
+                        if cur.relay.is_some() {
+                            NOT_MEASURED
+                        } else {
+                            cur.started_at.elapsed().as_secs_f64()
+                        },
                     );
                     shared.record_progress(true);
                     if lookahead_launched {
@@ -502,6 +591,7 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
                                     on_primary: true,
                                     started_at: Instant::now(),
                                     cancel_gate_flag: None,
+                                    relay: None,
                                 });
                                 main_dirty.mark(true);
                                 continue;
@@ -607,7 +697,7 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
                     pending_acks.push_back(PendingAck::MtpRoundTail);
                 }
                 let active_seqs = scheduled_mtp.seq_ids.len();
-                let active_k = scheduled_mtp.round.mtp_steps.max(0) as usize;
+                let active_k = scheduled_mtp.round.checked_steps();
                 let (commit_stats, maybe_sync) = if scheduled_mtp.has_stop_strings {
                     scheduler.commit_mtp_round_with_counts(
                         &scheduled_mtp,
@@ -768,7 +858,7 @@ pub(super) fn coordinator_loop<T: TokenizerDecode + 'static>(
 
 #[cfg(test)]
 #[path = "single_node_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "single_node_control_tests.rs"]

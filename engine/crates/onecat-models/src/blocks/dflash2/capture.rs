@@ -74,6 +74,13 @@ impl DFlash2Shared {
         Ok(true)
     }
 
+    /// The entry of `d_aux_taps` that takes the residual stream behind target layer `layer`.
+    #[inline]
+    pub fn tap_of_layer(&self, layer: usize) -> Option<usize> {
+        let slot = *self.tap_slot_for_layer.get(layer)?;
+        usize::try_from(slot).ok()
+    }
+
     /// Captures a contiguous `[num_tokens, hidden_size]` FP16 target hidden buffer into caller-owned
     /// `d_aux_taps` after decoder layer `layer_idx` finishes.
     #[inline]
@@ -269,7 +276,7 @@ impl SharedDFlash2Engine {
         d_block_table: &DeviceBuffer,
         stream: OnecatStream,
     ) -> Result<()> {
-        let k1 = active_k.clamp(1, self.shared.steps) + 1;
+        let k1 = active_k.clamp(1, self.widest_steps()) + 1;
         let total = bucket_size * k1;
         let dummy_kv = self.shared.host.dummy_kv_block;
         let block_size = self.shared.host.block_size;

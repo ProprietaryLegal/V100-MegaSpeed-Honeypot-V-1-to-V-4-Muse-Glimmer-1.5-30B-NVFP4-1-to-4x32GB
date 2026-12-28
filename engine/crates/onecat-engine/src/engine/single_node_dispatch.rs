@@ -18,6 +18,7 @@ use crate::scheduler::{ContinuousScheduler, DeferredToken, ScheduledStep, Schedu
 use crate::tokenizer::TokenizerDecode;
 
 use super::lane_boot::MainStreamDirty;
+use super::relay::{RelayCrew, RelayPass};
 use super::single_node_control::{PendingAck, Rank0TokenReply, recv_rank0_tokens};
 use super::types::{
     BtRecyclePool, LookaheadPlan, LoopMetrics, MtpRoundDispatch, SchedulerRebuildConfig,
@@ -37,6 +38,8 @@ pub(super) struct InFlightWork {
     pub(super) on_primary: bool,
     pub(super) started_at: Instant,
     pub(super) cancel_gate_flag: Option<Arc<AtomicBool>>,
+    /// All boards share this pass (`relay.rs`).
+    pub(super) relay: Option<RelayPass>,
 }
 
 pub(super) struct LookaheadCtx<'a> {
@@ -290,7 +293,9 @@ fn pick_bucket(buckets: &[usize], num_seqs: i32, kv_len: i32, max_kv: i32) -> Op
     })?
 }
 
-pub(super) struct DispatchOpts {
+pub(super) struct DispatchOpts<'a> {
+    /// The helpers that share this pass, and how.
+    pub(super) relay: Option<(&'a mut RelayCrew, RelayPass)>,
     pub(super) use_restricted_stream: bool,
     pub(super) prev_sync: Option<Arc<MtpSyncInput>>,
     pub(super) bt_recycle: Option<BtRecyclePool>,
@@ -328,7 +333,7 @@ pub(super) fn dispatch_work(
     graph_buckets: &[usize],
     mtp_graph_buckets: &[usize],
     la_ctx: &LookaheadCtx<'_>,
-    opts: DispatchOpts,
+    opts: DispatchOpts<'_>,
 ) -> Option<InFlightWork> {
     let use_restricted_stream = opts.use_restricted_stream;
     let max_kv = la_ctx.limits.0;
@@ -363,7 +368,9 @@ pub(super) fn dispatch_work(
                 scheduled.seqs.iter().map(|s| s.seed).collect()
             };
             let lookahead = plan_lookahead(&scheduled, graph_bucket, all_pure_greedy, la_ctx);
+            let relay = opts.relay.as_ref().map(|(_, pass)| *pass);
             let (cancel_gate, cancel_gate_flag) = if !inp.is_pure_decode
+                && relay.is_none()
                 && graph_bucket.is_none()
                 && inp.num_tokens >= CANCEL_PACER_MIN_TOKENS
             {
@@ -400,6 +407,7 @@ pub(super) fn dispatch_work(
                 token_masks,
                 use_restricted_stream,
                 cancel_gate,
+                relay,
             });
             let started_at = Instant::now();
             la_ctx
@@ -412,6 +420,14 @@ pub(super) fn dispatch_work(
                 la_ctx.shared.gpu_step_tokens.store(0, Ordering::Release);
                 return None;
             }
+            if let Some((crew, _)) = opts.relay {
+                let seq_id = scheduled.seqs.first()?.seq_id;
+                if !crew.send(seq_id, &dispatch) {
+                    error!("relay: a helper has stopped");
+                    la_ctx.shared.gpu_step_tokens.store(0, Ordering::Release);
+                    return None;
+                }
+            }
             Some(InFlightWork {
                 work: ScheduledWork::Standard(scheduled),
                 bucket: graph_bucket,
@@ -419,6 +435,7 @@ pub(super) fn dispatch_work(
                 on_primary: !use_restricted_stream,
                 started_at,
                 cancel_gate_flag,
+                relay,
             })
         }
         ScheduledWork::MtpRound(mut scheduled_mtp) => {
@@ -462,6 +479,8 @@ pub(super) fn dispatch_work(
                 materialize_logits: scheduled_mtp.round.materialize_logits,
                 rope_pos_deltas: std::mem::take(&mut scheduled_mtp.round.rope_pos_deltas),
                 draft_sampling,
+                copy_drafts: std::mem::take(&mut scheduled_mtp.round.copy_drafts),
+                choice: scheduled_mtp.round.choice.clone(),
             };
             let dispatch = Arc::new(MtpRoundDispatch {
                 round: round_for_workers,
@@ -507,6 +526,7 @@ pub(super) fn dispatch_work(
                 on_primary: !use_restricted_stream,
                 started_at,
                 cancel_gate_flag: None,
+                relay: None,
             })
         }
     }

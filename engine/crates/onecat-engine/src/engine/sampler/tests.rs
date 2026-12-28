@@ -405,7 +405,7 @@ fn pack_staged_row_params_matches_expanded_arrays_and_alignments() {
     for vk in [1usize, 4] {
         let rows = sampling.len() * vk;
         let mut buf = vec![0u32; rows * 6];
-        let off = spec::pack_staged_row_params(&sampling, &seq_seeds, vk, &mut buf).unwrap();
+        let off = spec::pack_staged_row_params(&sampling, &seq_seeds, vk, None, &mut buf).unwrap();
         assert_eq!(off.seeds, 0);
         assert_eq!(off.temps, rows * 8);
         assert_eq!(off.top_ps, rows * 12);
@@ -438,6 +438,28 @@ fn pack_staged_row_params_matches_expanded_arrays_and_alignments() {
 
     let mut tiny = vec![0u32; 5];
     let mut ok = vec![0u32; 24];
-    assert!(spec::pack_staged_row_params(&sampling, &seq_seeds, 1, &mut tiny).is_err());
-    assert!(spec::pack_staged_row_params(&sampling, &seq_seeds[..1], 1, &mut ok).is_err());
+    assert!(spec::pack_staged_row_params(&sampling, &seq_seeds, 1, None, &mut tiny).is_err());
+    assert!(spec::pack_staged_row_params(&sampling, &seq_seeds[..1], 1, None, &mut ok).is_err());
+}
+
+#[test]
+fn a_row_of_a_tree_draws_as_the_word_at_its_depth() {
+    let sampling = [SamplingParams {
+        temperature: 1.0,
+        seed: 77,
+        ..SamplingParams::default()
+    }];
+    let seeds = [derive_seq_seed(77, 41)];
+    let depths = [0usize, 1, 1, 2, 3, 2, 1, 4];
+    let mut rows = [0u32; 48];
+    let off = spec::pack_staged_row_params(&sampling, &seeds, 8, Some(&depths), &mut rows).unwrap();
+    assert_eq!(off.seeds, 0);
+    for (row, &depth) in depths.iter().enumerate() {
+        let seed = (0..8).map(|b| rows[2 * row + b / 4].to_ne_bytes()[b % 4]);
+        let seed = u64::from_ne_bytes(seed.collect::<Vec<_>>().try_into().unwrap());
+        assert_eq!(seed, derive_seq_seed(77, 41 + depth as u64), "row {row}");
+    }
+    assert!(
+        spec::pack_staged_row_params(&sampling, &seeds, 8, Some(&depths[..7]), &mut rows).is_err()
+    );
 }

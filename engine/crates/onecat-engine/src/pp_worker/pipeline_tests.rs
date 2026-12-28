@@ -40,6 +40,7 @@ fn make_test_step(
     PpStepWire {
         input: StepInput {
             lora_adapter_ids: Vec::new(),
+            writes_from: Vec::new(),
             token_ids: vec![42; num_tokens as usize],
             positions,
             slot_mapping: Vec::new(),

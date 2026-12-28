@@ -182,6 +182,8 @@ pub struct SpecCandidateSelector {
     pub tp_size: usize,
     pub max_batch: usize,
     pub max_steps: usize,
+    /// Factor of the head's scores that the learnt transitions know nothing of (`follow_head_scale`).
+    head_scale: f32,
 
     hidden_proj: LinearWeight,
     pred_table: DevicePtr,
@@ -297,6 +299,7 @@ impl SpecCandidateSelector {
             tp_size,
             max_batch: max_b,
             max_steps: max_k,
+            head_scale: 1.0,
             hidden_proj,
             pred_table: DevicePtr::from_raw(pred_ptr),
             succ_table: DevicePtr::from_raw(succ_ptr),
@@ -312,12 +315,89 @@ impl SpecCandidateSelector {
         }))
     }
 
+    /// The transitions were trained beside a head without the model's own factor on its scores
+    /// (`output_multiplier`). A head that carries that factor gives smaller scores, so the
+    /// transitions take it too: what is added up is then `scale` times what was trained, and the
+    /// best path is the same.
+    pub fn follow_head_scale(&mut self, scale: f32) {
+        self.head_scale = scale;
+    }
+
+    /// How sure the last drafts of a chat that is alone were: the share of each (softmax over its 16 candidates) along the
+    /// path that was walked. Waits for `stream`.
+    pub fn path_shares(&self, steps: usize, stream: OnecatStream) -> Result<Vec<f32>> {
+        let k = self.top_k as usize;
+        let mut scores = vec![0f32; steps * k * k];
+        self.d_scores.copy_to_host_slice(&mut scores, stream)?;
+        onecat_ops::stream_sync(stream)?;
+        Ok(walk_shares(&scores, k))
+    }
+
+    /// The candidates of the last drafts of a chat that is alone, `[steps, top_k]`, and what each scores behind each
+    /// candidate of the step before, `[steps, top_k, top_k]` (step 0: row 0). Waits for `stream`.
+    pub fn lattice(&self, steps: usize, stream: OnecatStream) -> Result<(Vec<i32>, Vec<f32>)> {
+        let k = self.top_k as usize;
+        let (mut ids, mut scores) = (vec![0i32; steps * k], vec![0f32; steps * k * k]);
+        let candidates = if self.tp_size > 1 {
+            &self.d_global_ids
+        } else {
+            &self.d_local_ids
+        };
+        candidates.copy_to_host_slice(&mut ids, stream)?;
+        self.d_scores.copy_to_host_slice(&mut scores, stream)?;
+        onecat_ops::stream_sync(stream)?;
+        Ok((ids, scores))
+    }
+
+    pub fn top_k(&self) -> usize {
+        self.top_k as usize
+    }
+
+    /// See `follow_head_scale`.
+    pub fn head_scale(&self) -> f32 {
+        self.head_scale
+    }
+
     /// Runs full-vocabulary Top-K unary projection + TP merge + low-rank bilinear
     /// `CandidateSelector` edge scoring + greedy sequential path walk into `out_draft_ids`.
     /// 100% CUDA-Graph-capturable (zero host sync, zero dynamic allocation).
     #[allow(clippy::too_many_arguments)]
     pub fn select_greedy(
         &self,
+        sess: &Session,
+        comm: Option<&Comm>,
+        lm_head: &UnifiedLmHead,
+        mask_hidden: DevicePtr,
+        anchor_ids: DevicePtr,
+        anchor_stride: i32,
+        eff_b: usize,
+        active_k: usize,
+        out_draft_ids: DeviceMutPtr,
+        ws_ptr: DeviceMutPtr,
+        ws_bytes: usize,
+        stream: OnecatStream,
+    ) -> Result<()> {
+        self.select_greedy_with_head(
+            None,
+            sess,
+            comm,
+            lm_head,
+            mask_hidden,
+            anchor_ids,
+            anchor_stride,
+            eff_b,
+            active_k,
+            out_draft_ids,
+            ws_ptr,
+            ws_bytes,
+            stream,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn select_greedy_with_head(
+        &self,
+        projected: Option<&super::dflash2::head::ProjectedHead>,
         sess: &Session,
         comm: Option<&Comm>,
         lm_head: &UnifiedLmHead,
@@ -359,8 +439,19 @@ impl SpecCandidateSelector {
             && (lm_head.hidden_size % 128) == 0
             && lm_head.vocab_local >= self.top_k;
 
-        // 1. Local full-vocabulary Top-K unary logits (FP16-exact via QPN4/QPN8 Stage-2 certify).
-        if use_qpn4_topk
+        // 1. Only the per-rank shortlist varies. All paths supply true
+        // scores in head units to the same merge and FP32 edge lattice.
+        if let Some(head) = projected {
+            head.top16(
+                mask_hidden,
+                total_rows,
+                &self.d_local_vals,
+                &self.d_local_ids,
+                ws_ptr,
+                ws_bytes,
+                stream,
+            )?;
+        } else if use_qpn4_topk
             && let (Some(pw4), Some(fp16_ptr)) =
                 (lm_head.qpn4_draft(), lm_head.weight.as_fp16_ptr())
         {
@@ -528,15 +619,29 @@ impl SpecCandidateSelector {
         };
 
         // 3. Project draft mask hidden states: `[eff_b * active_k, H] -> [eff_b * active_k, rank]`.
-        self.hidden_proj.forward(
-            sess,
-            mask_hidden.as_ptr(),
-            self.d_hidden_proj.as_mut_ptr(),
-            total_rows as i32,
-            ws_ptr.as_mut_ptr(),
-            ws_bytes,
-            stream,
-        )?;
+        if self.head_scale != 1.0 {
+            super::dflash2::weights::linear_forward_fast(
+                &self.hidden_proj,
+                sess,
+                mask_hidden,
+                DeviceMutPtr::from_buf(&self.d_hidden_proj),
+                total_rows as i32,
+                self.head_scale,
+                ws_ptr,
+                ws_bytes,
+                stream,
+            )?;
+        } else {
+            self.hidden_proj.forward(
+                sess,
+                mask_hidden.as_ptr(),
+                self.d_hidden_proj.as_mut_ptr(),
+                total_rows as i32,
+                ws_ptr.as_mut_ptr(),
+                ws_bytes,
+                stream,
+            )?;
+        }
 
         // 4. Sharded codebook lookup + single TP AllReduce (when codebooks are vocab-sharded).
         let mut desc = OnecatSpecSelectorDesc {
@@ -578,6 +683,20 @@ impl SpecCandidateSelector {
         // 5. Score bilinear transition lattice & run greedy path walk into `out_draft_ids`.
         ops_spec::spec_selector_score_and_walk_greedy(&desc, stream)
     }
+}
+
+/// `scores`: for each draft `k` rows (the candidate before it) of `k` scores. The walk is the card's: the best of the row of
+/// the candidate chosen before, the first of equals.
+fn walk_shares(scores: &[f32], k: usize) -> Vec<f32> {
+    let mut before = 0;
+    scores
+        .chunks_exact(k * k)
+        .map(|step| {
+            let row = &step[before * k..][..k];
+            before = (0..k).fold(0, |best, i| if row[i] > row[best] { i } else { best });
+            1.0 / row.iter().map(|v| (v - row[before]).exp()).sum::<f32>()
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -698,5 +817,17 @@ mod tests {
                 + bytes.global_ids
                 + bytes.lookup
         );
+    }
+
+    #[test]
+    fn the_share_of_a_draft_is_read_in_the_row_of_the_word_before_it() {
+        // Two candidates. Draft 1: row 0 = [0, ln 3], so candidate 1 with 3/4. Draft 2: row 1 = [ln 9, 0], candidate 0 with 9/10.
+        let ln = f32::ln;
+        let scores = [0.0, ln(3.0), 5.0, 0.0, 0.0, 7.0, ln(9.0), 0.0];
+        let shares = super::walk_shares(&scores, 2);
+        assert!((shares[0] - 0.75).abs() < 1e-6 && (shares[1] - 0.9).abs() < 1e-6);
+        // Equal scores: the first one is taken, as the card does.
+        let shares = super::walk_shares(&[1.0, 1.0, 0.0, 0.0, 0.0, ln(4.0), 9.0, 0.0], 2);
+        assert!((shares[0] - 0.5).abs() < 1e-6 && (shares[1] - 0.8).abs() < 1e-6);
     }
 }

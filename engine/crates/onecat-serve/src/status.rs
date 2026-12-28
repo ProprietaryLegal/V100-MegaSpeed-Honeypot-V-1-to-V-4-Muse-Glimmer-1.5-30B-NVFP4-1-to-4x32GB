@@ -230,6 +230,7 @@ pub(crate) fn build_speculative_status(
             "draft_accept_rate": st.spec.draft_accept_rate(),
             "draft_delivered_rate": st.spec.draft_delivered_rate(),
             "rounds_by_k": st.spec.rounds_by_k,
+            "wider_rounds": st.spec.wider_rounds,
             "regular_decode_steps": st.spec.regular_decode_steps,
             "regular_decode_tokens": st.spec.regular_decode_tokens,
         })

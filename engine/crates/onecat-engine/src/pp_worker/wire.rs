@@ -290,6 +290,7 @@ mod tests {
     fn sample_step_input(num_seqs: i32, num_tokens: i32) -> StepInput {
         StepInput {
             lora_adapter_ids: Vec::new(),
+            writes_from: Vec::new(),
             token_ids: (10..10 + num_tokens).collect(),
             positions: (5..5 + num_tokens).collect(),
             slot_mapping: Vec::new(),

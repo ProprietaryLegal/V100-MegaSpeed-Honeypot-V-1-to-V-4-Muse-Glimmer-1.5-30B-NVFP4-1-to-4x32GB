@@ -85,6 +85,15 @@ are relative to csrc/sm70/.
 The ports draw on csrc/custom_all_reduce.cuh and csrc/sm70_turbomind/ops/
 in 1CatAI/1CatRT at tag v1.6.1. Source comments identify individual kernels.
 
+NInfer-all
+Copyright the NInfer-all authors
+https://github.com/iamwavecut/ninfer-all
+The planner of draft trees and the walk along the target's words follow
+src/models/dspine/proposal_tree.h at commit 2ae49c7760df, rewritten in Rust
+and changed (heat of the scores, cutting to a width, the table of families).
+
+  crates/onecat-models/src/draft_tree.rs
+
 TurboMind (LMDeploy)
 https://github.com/InternLM/lmdeploy
 The E2M1 decoders in kernels/gemm/nvfp4_qpn2_sota.cuh and

@@ -5,7 +5,7 @@
 use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::mem::{align_of, size_of};
-use std::ops::{Deref, DerefMut};
+use std::ops::{Deref, DerefMut, Range};
 use std::ptr;
 
 use anyhow::{Context, Result, bail};
@@ -444,6 +444,42 @@ pub fn memcpy_d2d_async(
     Ok(())
 }
 
+/// The window through which a copy engine writes into a card that is reached over PCIe (`PCIE_P2P_WRITE_MAILBOX_SIZE` in NVIDIA's
+/// open kernel driver). Device pages are never smaller, so windows start at multiples of it in virtual addresses too.
+const PCIE_PEER_WINDOW: usize = 64 << 10;
+
+/// `bytes` bytes from the address `at` on, cut where a window ends.
+fn pcie_peer_windows(at: usize, bytes: usize) -> impl Iterator<Item = Range<usize>> {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let start = from;
+        from = bytes.min(start + PCIE_PEER_WINDOW - (at + start) % PCIE_PEER_WINDOW);
+        (start < bytes).then_some(start..from)
+    })
+}
+
+/// `memcpy_d2d_async` to a card on another board, over PCIe, as one copy for each window of the receiving card.
+///
+/// Within a copy the engine moves the window with a write to another address, and there are machines on which that write overtakes
+/// the last words: these land one window too far (0.4 to 1.2 % of all words between two boards of an AMD Castle Peak machine with
+/// its IOMMU on, measured 2026-12-27). Between two copies nothing is under way, so no window moves too early.
+pub fn memcpy_d2d_over_pcie_async(
+    dst: DeviceMutPtr,
+    src: DevicePtr,
+    bytes: usize,
+    stream: OnecatStream,
+) -> Result<()> {
+    for part in pcie_peer_windows(dst.as_ptr() as usize, bytes) {
+        memcpy_d2d_async(
+            dst.byte_add(part.start),
+            src.byte_add(part.start),
+            part.len(),
+            stream,
+        )?;
+    }
+    Ok(())
+}
+
 #[inline]
 pub fn memcpy_h2d_slice_async<T: Copy>(
     dst: DeviceMutPtr,
@@ -631,6 +667,36 @@ mod tests {
     use super::*;
 
     fn assert_send_sync<T: Send + Sync>() {}
+
+    #[test]
+    fn a_copy_over_pcie_never_crosses_a_window_and_covers_every_byte_once() {
+        const KB: usize = 1024;
+        let cut = |at, bytes| pcie_peer_windows(at, bytes).collect::<Vec<_>>();
+        assert_eq!(cut(0, 0), []);
+        assert_eq!(cut(5 * 64 * KB, 64 * KB), [0..64 * KB]);
+        assert_eq!(
+            cut(64 * KB, 64 * KB + 4),
+            [0..64 * KB, 64 * KB..64 * KB + 4]
+        );
+        assert_eq!(
+            cut(63 * KB, 66 * KB),
+            [0..KB, KB..65 * KB, 65 * KB..66 * KB]
+        );
+        for (at, bytes) in [
+            (0, 9_400_000),
+            (512, 1 << 20),
+            (65_535, 2),
+            (4_096, 60 * KB),
+        ] {
+            let parts = cut(at, bytes);
+            assert_eq!(parts.first().map(|p| p.start), Some(0));
+            assert_eq!(parts.last().map(|p| p.end), Some(bytes));
+            assert!(parts.windows(2).all(|w| w[0].end == w[1].start));
+            assert!(parts.iter().all(
+                |p| !p.is_empty() && (at + p.start) / (64 * KB) == (at + p.end - 1) / (64 * KB)
+            ));
+        }
+    }
 
     #[test]
     fn device_ptr_null_checks_and_offset_arithmetic() {

@@ -65,6 +65,7 @@ fn test_metrics_counters_and_prometheus_output() {
             trimmed_tokens: 18,
             spec_round_wall_us: 400_000,
             rounds_by_k: [0, 2, 4, 6, 8, 0, 0, 0],
+            wider_rounds: 5,
             regular_decode_steps: 50,
             regular_decode_tokens: 50,
             regular_decode_wall_us: 750_000,
@@ -88,6 +89,7 @@ fn test_metrics_counters_and_prometheus_output() {
     assert!(body.contains("onecat_spec_decode_rounds_by_k{model=\"qwen4-moe\",width=\"2\"} 2"));
     assert!(body.contains("onecat_spec_decode_rounds_by_k{model=\"qwen4-moe\",width=\"4\"} 6"));
     assert!(body.contains("onecat_spec_decode_rounds_by_k{model=\"qwen4-moe\",width=\"8\"} 0"));
+    assert!(body.contains("onecat_spec_decode_rounds_by_k{model=\"qwen4-moe\",width=\">8\"} 5"));
     assert!(body.contains("onecat_regular_decode_steps_total{model=\"qwen4-moe\"} 50"));
     assert!(body.contains("onecat_regular_decode_tokens_total{model=\"qwen4-moe\"} 50"));
     assert!(body.contains("onecat_regular_decode_avg_step_seconds{model=\"qwen4-moe\"} 0.015000"));

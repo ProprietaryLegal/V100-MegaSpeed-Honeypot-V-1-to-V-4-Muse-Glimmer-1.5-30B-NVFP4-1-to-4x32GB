@@ -41,6 +41,7 @@ impl ContinuousScheduler {
         let mut ngram_prefix_seeds = Vec::new();
         let mut seqs = Vec::new();
         let mut block_tables_tmp: Vec<Vec<i32>> = Vec::new();
+        let mut writes_from = Vec::new();
 
         let mut remaining_budget = budget;
         let mut max_q_len = 0i32;
@@ -90,6 +91,11 @@ impl ContinuousScheduler {
                 left
             };
             if eff_left == 0 {
+                continue;
+            }
+            // The boards of a relay share passes of one prompt only.
+            let relayed = self.relay_passes_of(&self.running[idx]).is_some();
+            if relayed && !seqs.is_empty() {
                 continue;
             }
             let (chunk, passed) = self.choose_prefill_chunk(idx, eff_left, remaining_budget);
@@ -243,7 +249,12 @@ impl ContinuousScheduler {
                 });
             }
 
+            // Known for one prompt alone: the rows are counted from its first one.
+            writes_from.clear();
             if self.tail_snapshots {
+                if seqs.len() == 1 {
+                    writes_from = self.places_to_write_from(idx, start, end);
+                }
                 self.plan_prompt_tail_saves(
                     idx,
                     start,
@@ -260,6 +271,9 @@ impl ContinuousScheduler {
             let bt = self.kv_pool.block_table(seq_id).unwrap_or(&[]).to_vec();
             max_blocks = max_blocks.max(bt.len());
             block_tables_tmp.push(bt);
+            if relayed {
+                break;
+            }
         }
 
         if seqs.is_empty() {
@@ -274,6 +288,7 @@ impl ContinuousScheduler {
         let num_seqs = seqs.len();
         let block_table = pack_block_tables(&block_tables_tmp, max_blocks);
         let penalty_csr = self.build_penalty_csr_for_seqs(&seqs);
+        self.make_state_room_ahead();
         let hicache_evict_ops = self.kv_pool.take_evict_ops();
         let hicache_prefetch_ops = std::mem::take(&mut self.pending_hicache_prefetch);
         let (state_l2_demote_ops, state_l2_promote_ops) = self.take_state_l2_ops();
@@ -282,6 +297,7 @@ impl ContinuousScheduler {
             next_tokens,
             input: StepInput {
                 lora_adapter_ids: super::adapter_ids(&seqs),
+                writes_from,
                 num_tokens: token_ids.len() as i32,
                 num_seqs: num_seqs as i32,
                 token_ids,
@@ -522,6 +538,7 @@ impl ContinuousScheduler {
 
         let num_seqs = seqs.len();
         let block_table = pack_block_tables(&block_tables_tmp, max_blocks);
+        self.make_state_room_ahead();
         let hicache_evict_ops = self.kv_pool.take_evict_ops();
         let hicache_prefetch_ops = std::mem::take(&mut self.pending_hicache_prefetch);
         let (state_l2_demote_ops, state_l2_promote_ops) = self.take_state_l2_ops();
@@ -529,6 +546,7 @@ impl ContinuousScheduler {
             next_tokens: Vec::new(),
             input: StepInput {
                 lora_adapter_ids: super::adapter_ids(&seqs),
+                writes_from: Vec::new(),
                 num_tokens: token_ids.len() as i32,
                 num_seqs: num_seqs as i32,
                 token_ids,
@@ -705,6 +723,7 @@ impl ContinuousScheduler {
             }
         }
         let penalty_csr = self.build_penalty_csr_for_seqs(&seqs);
+        self.make_state_room_ahead();
         let hicache_evict_ops = self.kv_pool.take_evict_ops();
         let hicache_prefetch_ops = std::mem::take(&mut self.pending_hicache_prefetch);
         let (state_l2_demote_ops, state_l2_promote_ops) = self.take_state_l2_ops();
@@ -713,6 +732,7 @@ impl ContinuousScheduler {
             next_tokens: Vec::new(),
             input: StepInput {
                 lora_adapter_ids: super::adapter_ids(&seqs),
+                writes_from: Vec::new(),
                 num_tokens: actual_seqs as i32,
                 num_seqs: actual_seqs as i32,
                 token_ids,

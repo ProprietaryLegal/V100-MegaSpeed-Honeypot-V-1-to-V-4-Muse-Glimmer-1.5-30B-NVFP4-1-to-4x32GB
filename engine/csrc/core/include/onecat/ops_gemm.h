@@ -5,6 +5,7 @@
 #pragma once
 
 #include "onecat/types.h"
+#include "onecat/comm.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -66,6 +67,14 @@ typedef struct OnecatGemmNvfp4Desc {
 OnecatStatus onecat_gemm_nvfp4(OnecatSession sess,
                                const OnecatGemmNvfp4Desc* desc,
                                OnecatStream stream);
+
+// The same product for many rows, whose FP16 weights stay in `desc->workspace`:
+// with `unpacked` the call finds them there, as an earlier call with the same
+// weights and workspace has left them. QPN2 without bias, gate or device scale,
+// n * k * 2 bytes of workspace; else ONECAT_ERR_UNSUPPORTED.
+OnecatStatus onecat_gemm_nvfp4_keep(OnecatSession sess,
+                                    const OnecatGemmNvfp4Desc* desc,
+                                    bool unpacked, OnecatStream stream);
 
 // Offline/load-time NVFP4 layout repacker (Raw [N, K/2] + [N, K/16] -> SM70
 // QPN2). Signature preserved for direct onecat-weights loader call site.
@@ -189,6 +198,19 @@ typedef struct OnecatNvfp4Qpn2ExDesc {
 OnecatStatus onecat_nvfp4_gemm_qpn2_ex(OnecatSession sess,
                                        const OnecatNvfp4Qpn2ExDesc* desc,
                                        OnecatStream stream);
+
+// TP4 NVLink. Replicated QPN2 weight [6656,33280], 1..8 identical input
+// rows on all ranks. Each owns one quarter of the output columns. Scratch
+// for one local slice and four gathered slices (5*m*1664 halves).
+OnecatStatus onecat_nvfp4_column_gather(OnecatComm comm,
+                                         const OnecatNvfp4Qpn2ExDesc* desc,
+                                         OnecatStream stream);
+
+// Ten independent context K,V matrices of width 256 or one draft layer's
+// Q,K,V of widths 1024,256,256. Same [1..8,6656] activation throughout.
+// Host descriptor list consumed at launch.
+OnecatStatus onecat_nvfp4_project_many(const OnecatNvfp4Qpn2ExDesc* descs,
+                                      int32_t count, OnecatStream stream);
 
 typedef struct OnecatNvfp4DirectPushDesc {
   const void* a_fp16;
@@ -324,6 +346,21 @@ OnecatStatus onecat_nvfp4_gemm_qpn2_split4(
     OnecatSession sess, const OnecatNvfp4Qpn2Split4Desc* desc,
     OnecatStream stream);
 
+// Call while initializing each rank, before graph capture. The combined
+// operation returns UNSUPPORTED only before launching anything. On success
+// it owns the DirectPush receive, both norms and all four projections.
+OnecatStatus onecat_nvfp4_push_sandwich_prepare(OnecatStream stream, bool* available);
+OnecatStatus onecat_nvfp4_push_sandwich_split4(
+    OnecatComm comm, const OnecatCommSandwichNormDesc* norm,
+    const OnecatNvfp4Qpn2Split4Desc* projection, OnecatStream stream);
+
+// First exchange of a Muse layer. On success this consumes the DirectPush
+// exactly once, writes both normalized buffers and produces the SwiGLU output.
+OnecatStatus onecat_nvfp4_push_sandwich_gated_prepare(OnecatStream stream, bool* available);
+OnecatStatus onecat_nvfp4_push_sandwich_gated(
+    OnecatComm comm, const OnecatCommSandwichNormDesc* norm,
+    const OnecatGemmNvfp4Desc* projection, OnecatStream stream);
+
 typedef struct OnecatNvfp4ArgmaxRemapDesc {
   const void* a_fp16;
   const void* w_codes;
@@ -414,6 +451,16 @@ OnecatStatus onecat_lm_head_int4_qpn4_certify_fp16_sm70(
 
 OnecatStatus onecat_lm_head_int4_qpn4_topk_sm70(
     const OnecatLmHeadQpnDesc* desc, int32_t top_k, OnecatStream stream);
+
+// Muse TP4 draft selector only. Reorder 50560 x 6656 QPN2 for sparse
+// reads at load. At decode, desc carries the original head scale and
+// workspace. rank.fp16_weight holds the rotation, rank.codes/scales_f16
+// rank the words and only exact NVFP4 scores reach the 16 outputs.
+OnecatStatus onecat_nvfp4_projected_pack(const OnecatGemmNvfp4Desc* desc,
+    void* dst, size_t bytes, OnecatStream stream);
+OnecatStatus onecat_nvfp4_projected_topk(const OnecatGemmNvfp4Desc* desc,
+    const OnecatLmHeadQpnDesc* rank, int32_t count, const void* exact,
+    OnecatStream stream);
 
 OnecatStatus onecat_lm_head_int8_qpn8_topk_sm70(
     const OnecatLmHeadQpnDesc* desc, int32_t top_k, OnecatStream stream);

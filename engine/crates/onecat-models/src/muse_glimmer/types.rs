@@ -4,12 +4,23 @@
 //
 // Zero unsafe. Zero production `.unwrap()/.expect()`.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
+
 use anyhow::Result;
 use onecat_ops::{DeviceBuffer, DevicePtr, OnecatStream, Session};
+use onecat_plan::{CommAccelPolicy, SM70ExecutionPlan};
 use onecat_weights::{MuseGlimmerPackMeta, WeightArena};
+use tracing::info;
 
 use crate::LinearWeight;
 use crate::blocks::PagedKvArena;
+use crate::blocks::dflash2::DFlash2Shared;
+use crate::blocks::mg_clock::DraftMode;
+use crate::blocks::parts::DenseCost;
+
+use super::parts::PassParts;
+use super::single::Plane;
 
 /// Returns concurrency-aware Track B (`--spec-dynamic`) speculative draft widths (sorted
 /// descending) for a given decode batch bucket:
@@ -59,6 +70,99 @@ pub(super) struct MuseGlimmerLayerWeights {
     pub(super) in_swa_ring: bool,
 }
 
+/// Rank-local capabilities, resolved before either arm of a graph is recorded.
+pub(super) struct RoundKernels {
+    pub(super) direct_push: bool,
+    pub(super) aheadq: bool,
+    pub(super) aheadg: bool,
+    pub(super) attn1: bool,
+    /// Rounds of many chats share out their rows (`ONECAT_MG_SHAREROWS`).
+    share_rows: DraftMode,
+    /// The arm that is being recorded, for the switches that are read on this side.
+    arm: AtomicI32,
+}
+
+impl RoundKernels {
+    pub(super) fn set_arm(&self, arm: i32) {
+        self.arm.store(arm, Ordering::Relaxed);
+    }
+
+    /// The arm that is being recorded.
+    pub(super) fn arm(&self) -> i32 {
+        self.arm.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn shares_round_rows(&self) -> bool {
+        self.share_rows.enabled(self.arm())
+    }
+
+    pub(super) fn prepare(
+        plan: &SM70ExecutionPlan,
+        meta: &MuseGlimmerPackMeta,
+        rank: usize,
+        stream: OnecatStream,
+    ) -> Result<Self> {
+        let direct_push =
+            plan.accel.comm.policy == CommAccelPolicy::DirectPushArRmsNorm && plan.tp_size > 1;
+        let tp4 = plan.tp_size == 4 && meta.is_nvfp4;
+        let aheadq = direct_push && tp4 && onecat_ops::comm::nvfp4_push_sandwich_prepare(stream)?;
+        if rank == 0 && aheadq {
+            info!("ONECAT_MG_AHEADQ enabled for eligible DirectPush receives");
+        }
+        let tp2 = plan.tp_size == 2 && meta.is_nvfp4;
+        let aheadg = direct_push
+            && (tp2 || tp4)
+            && onecat_ops::comm::nvfp4_push_sandwich_gated_prepare(stream)?;
+        if rank == 0 && aheadg {
+            info!("ONECAT_MG_AHEADG enabled for eligible DirectPush gate and up projections");
+        }
+        let tp1 = plan.tp_size == 1 && meta.is_nvfp4;
+        let attn1 = (tp1 || tp2 || tp4) && onecat_ops::attention::gqa_round_prepare(stream)?;
+        if rank == 0 && tp2 {
+            for (name, reason) in [
+                ("ONECAT_MG_AHEADQ", "requires the four-rank QKVG tile count"),
+                ("ONECAT_MG_GLOBAL", "requires eight local query heads"),
+            ] {
+                if std::env::var_os(name).is_some_and(|v| v != "0") {
+                    tracing::warn!("{name} off at TP2, {reason}");
+                }
+            }
+            if !direct_push && std::env::var_os("ONECAT_MG_AHEADG").is_some_and(|v| v != "0") {
+                tracing::warn!("ONECAT_MG_AHEADG off at TP2, requires DirectPush");
+            }
+            if !attn1 {
+                for name in ["ONECAT_MG_COMPACT", "ONECAT_MG_LONGKV"] {
+                    if std::env::var_os(name).is_some_and(|v| v != "0") {
+                        tracing::warn!("{name} off at TP2, requires ONECAT_MG_ATTN1");
+                    }
+                }
+            }
+        }
+        if rank == 0 && plan.tp_size == 1 && !attn1 {
+            info!("ONECAT_MG_COMPACT off, ONECAT_MG_LONGKV off on TP1 (require ATTN1)");
+        }
+        if rank == 0 && attn1 {
+            info!("ONECAT_MG_ATTN1 enabled for eligible single-sequence GQA rounds");
+        }
+        let share_rows = if plan.tp_size > 1 {
+            DraftMode::load_share_rows()?
+        } else {
+            DraftMode::Off
+        };
+        if rank == 0 && share_rows != DraftMode::Off {
+            info!("ONECAT_MG_SHAREROWS enabled for rounds of 33 to 56 rows");
+        }
+        Ok(Self {
+            direct_push,
+            aheadq,
+            aheadg,
+            attn1,
+            share_rows,
+            arm: AtomicI32::new(0),
+        })
+    }
+}
+
 /// Immutable rank-owned weights, RoPE table, constant unit vectors, and paged KV arena.
 pub(super) struct MuseGlimmerShared {
     pub(super) _arena: WeightArena,
@@ -75,12 +179,36 @@ pub(super) struct MuseGlimmerShared {
     pub(super) embed_tokens: DevicePtr,
     pub(super) final_norm: DevicePtr,
     pub(super) layers: Vec<MuseGlimmerLayerWeights>,
-    pub(super) cos_sin_cache: DeviceBuffer,
+    pub(super) cos_sin_cache: Arc<DeviceBuffer>,
     pub(super) d_ones_h: DeviceBuffer,
     pub(super) d_ones_d: DeviceBuffer,
     pub(super) kv_arena: PagedKvArena,
     pub(super) graph_max_kv_len: i32,
-    pub(super) use_direct_push: bool,
+    pub(super) kernels: RoundKernels,
+    /// Every rank prepares its own rows of a prompt pass for the drafter (`ONECAT_MG_DFROWS`).
+    pub(super) use_dfrows: bool,
+    /// A prompt pass nobody takes a word from ends with its last layer's K and V (`ONECAT_MG_LASTKV`).
+    pub(super) last_kv: bool,
+    /// A prompt pass prepares for the drafter only what its window will still reach (`ONECAT_MG_DFSKIP`).
+    pub(super) skip_unseen: bool,
+}
+
+/// The fewest rows of a pass that `ONECAT_MG_DFROWS` shares out: more than eight chats bring in a writing round.
+const MIN_DFROWS: i32 = 65;
+
+impl MuseGlimmerShared {
+    /// Whether the ranks share out the rows of a prompt pass to prepare the drafter's memory. Asked twice a pass, where the rows
+    /// are kept and where they are read.
+    pub(super) fn shares_drafter_rows(&self, num_tokens: i32) -> bool {
+        self.use_dfrows && num_tokens >= MIN_DFROWS
+    }
+
+    /// Whether a pass ends with the K and V of the last layer: nobody takes a word from it (`words`), and the drafter
+    /// does not read behind that layer. Nothing else of the layer would ever be read (after jesdga95/basalt).
+    pub(super) fn ends_with_kv(&self, words: bool, df: Option<&DFlash2Shared>) -> bool {
+        let last = self.layers.len() - 1;
+        self.last_kv && !words && df.is_none_or(|df| df.tap_of_layer(last).is_none())
+    }
 }
 
 /// Non-owning step-metadata device pointers shared across standard steps and DFlash-2 verify.
@@ -96,6 +224,8 @@ pub(super) struct StepPtrs {
     /// sliding layers when the ring is on; null otherwise.
     pub(super) swa_slot_mapping: DevicePtr,
     pub(super) swa_block_table: DevicePtr,
+    /// The table of families when the rows are a tree of drafts (`ONECAT_MG_TREE`); null: they follow each other.
+    pub(super) families: DevicePtr,
 }
 
 /// Pre-allocated activation and workspace scratch buffers (zero runtime `cudaMalloc`).
@@ -103,17 +233,19 @@ pub(super) struct MuseGlimmerScratch {
     pub(super) d_residual: DeviceBuffer,
     pub(super) d_hidden: DeviceBuffer,
     pub(super) d_hidden_k16: DeviceBuffer,
-    pub(super) d_q: DeviceBuffer,
-    pub(super) d_gate: DeviceBuffer,
-    pub(super) d_k: DeviceBuffer,
-    pub(super) d_v: DeviceBuffer,
-    pub(super) d_attn_out: DeviceBuffer,
-    pub(super) d_gate_up: DeviceBuffer,
-    pub(super) d_mlp_mid: DeviceBuffer,
+    pub(super) d_q: Plane,
+    pub(super) d_gate: Plane,
+    pub(super) d_k: Plane,
+    pub(super) d_v: Plane,
+    pub(super) d_attn_out: Plane,
+    pub(super) d_gate_up: Arc<DeviceBuffer>,
+    pub(super) d_mlp_mid: Arc<DeviceBuffer>,
     pub(super) d_mlp_mid_k16: DeviceBuffer,
     pub(super) d_ones_f32: DeviceBuffer,
     pub(super) d_lm_scaled: DeviceBuffer,
     pub(super) d_workspace: DeviceBuffer,
+    /// What a prompt pass in two parts needs; `None` where no pass is long enough for it.
+    pub(super) parts: Option<PassParts>,
 }
 
 impl MuseGlimmerScratch {
@@ -128,6 +260,8 @@ impl MuseGlimmerScratch {
         local_kv_heads: i32,
         head_dim: i32,
         workspace_bytes: usize,
+        tp_size: usize,
+        max_batch: usize,
         stream: OnecatStream,
     ) -> Result<Self> {
         let t = max_step_tokens.max(1);
@@ -142,17 +276,25 @@ impl MuseGlimmerScratch {
             d_residual: sess.alloc_buffer(t * h * 2)?,
             d_hidden: sess.alloc_buffer(t * h * 2)?,
             d_hidden_k16: sess.alloc_buffer(64 * h * 2)?,
-            d_q: sess.alloc_buffer(t * qd * 2)?,
-            d_gate: sess.alloc_buffer(t * qd * 2)?,
-            d_k: sess.alloc_buffer(t * kvd * 2)?,
-            d_v: sess.alloc_buffer(t * kvd * 2)?,
-            d_attn_out: sess.alloc_buffer(t * qd * 2)?,
-            d_gate_up: sess.alloc_buffer(t * (2 * il).max(2 * qd + 2 * kvd) * 2)?,
-            d_mlp_mid: sess.alloc_buffer(t * il * 2)?,
+            d_q: sess.alloc_buffer(t * qd * 2)?.into(),
+            d_gate: sess.alloc_buffer(t * qd * 2)?.into(),
+            d_k: sess.alloc_buffer(t * kvd * 2)?.into(),
+            d_v: sess.alloc_buffer(t * kvd * 2)?.into(),
+            d_attn_out: sess.alloc_buffer(t * qd * 2)?.into(),
+            d_gate_up: Arc::new(sess.alloc_buffer(t * (2 * il).max(2 * qd + 2 * kvd) * 2)?),
+            d_mlp_mid: Arc::new(sess.alloc_buffer(t * il * 2)?),
             d_mlp_mid_k16: sess.alloc_buffer(64 * il * 2)?,
             d_ones_f32,
             d_lm_scaled: sess.alloc_buffer(max_logit_rows.max(1) * h * 2)?,
             d_workspace: sess.alloc_buffer(workspace_bytes.max(64 * 1024 * 1024))?,
+            parts: PassParts::alloc(
+                sess,
+                tp_size,
+                t,
+                h,
+                max_batch,
+                DenseCost::of(&[(2 * il, h), (h, il), (2 * (qd + kvd), h), (h, qd)]),
+            )?,
         })
     }
 }

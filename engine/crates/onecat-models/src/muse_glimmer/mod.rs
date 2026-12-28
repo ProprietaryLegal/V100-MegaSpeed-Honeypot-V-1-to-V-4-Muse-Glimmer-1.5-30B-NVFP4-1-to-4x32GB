@@ -8,9 +8,16 @@ mod budget;
 mod dflash2;
 mod draft_ring;
 mod layers;
+mod parts;
+mod projections;
+mod relay;
 mod runner;
+mod single;
+mod sure;
+mod tree;
 mod types;
 mod vision;
+mod words;
 
 use std::fs;
 use std::sync::Arc;
@@ -20,7 +27,7 @@ use onecat_ops::attention as ops_attention;
 use onecat_ops::mem as ops_mem;
 use onecat_ops::spec as ops_spec;
 use onecat_ops::{Comm, DeviceMutPtr, DevicePtr, OnecatStream, Session};
-use onecat_plan::{AccelerationProfile, CommAccelPolicy, ModelConfig, SM70ExecutionPlan};
+use onecat_plan::{AccelerationProfile, ModelConfig, SM70ExecutionPlan};
 use onecat_weights::{
     MuseGlimmerPackMeta, WeightArena, muse_glimmer_padded_vocab, parse_muse_glimmer_meta,
 };
@@ -29,9 +36,9 @@ use tracing::info;
 
 use crate::LinearWeight;
 use crate::blocks::dflash2::{
-    DFlash2DraftHeadMode, DFlash2DraftRing, DFlash2HostConfig, DFlash2Meta, SharedDFlash2Engine,
-    detect_dflash2_meta,
+    DFlash2DraftRing, DFlash2Meta, SharedDFlash2Engine, detect_dflash2_meta,
 };
+use crate::blocks::mg_clock::MgClock;
 use crate::blocks::{
     ForwardOutcome, LmHeadConfig, LmHeadWeight, PagedKvArena, StepCancelContext, StepDeviceStaging,
     StepStagingConfig, UnifiedLmHead, resolve_max_batch,
@@ -39,12 +46,18 @@ use crate::blocks::{
 use crate::inkling2::swa_ring::SwaRingManager;
 
 use self::layers::forward_backbone;
+pub use self::relay::{
+    HelperWires, HomeWires, relay_least_rows, relay_legs, relay_takes, relay_wires,
+};
 pub use self::types::muse_glimmer_spec_widths_for_bucket;
 use self::types::{MuseGlimmerLayerWeights, MuseGlimmerScratch, MuseGlimmerShared, StepPtrs};
 
 const FP16_ONE_BITS: u16 = 0x3C00;
 const DFLASH2_MAX_BATCH_CAP: usize = 32;
 const DFLASH2_MAX_STEPS_CAP: usize = 7;
+/// Drafts of a round when earlier text of the chat goes on (`ONECAT_MG_WIDECOPY`): 16 rows, the most the kernels for writing
+/// take in one piece. MEASURED: they cost 1.3 to 1.4 times 8 rows.
+const WIDE_COPY_STEPS: usize = 15;
 
 pub struct MuseGlimmerRank {
     shared: Arc<MuseGlimmerShared>,
@@ -52,6 +65,7 @@ pub struct MuseGlimmerRank {
     accel: AccelerationProfile,
     step_io: StepDeviceStaging,
     lm_head: UnifiedLmHead,
+    best: Option<words::BestWord>,
     lm_head_scaled_in_weight: bool,
     dflash2: Option<SharedDFlash2Engine>,
     capture_spec_k: usize,
@@ -64,6 +78,17 @@ pub struct MuseGlimmerRank {
     df_tails: Option<self::draft_ring::DraftTails>,
     /// Picture tower and its cache (None: vision off or no sidecar).
     vision: Option<self::vision::MuseGlimmerVisionState>,
+    /// Times writing rounds with the maker's and our kernels by turns (`ONECAT_MG_AB`).
+    mg_clock: Option<MgClock>,
+    /// How many drafts of a chat that is alone are checked follows from how sure the drafter was (`ONECAT_MG_SURE`).
+    sure: bool,
+    /// Rounds with sampling reuse the check's scores and sample before the drafter's sync (`ONECAT_MG_SAMPLED`).
+    sampled: bool,
+    /// The drafts of a chat that is alone are a tree (`ONECAT_MG_TREE`).
+    row_tree: Option<self::tree::RowTree>,
+    sync_order: self::dflash2::SyncOrder,
+    /// This card's part in reading over several boards (`ONECAT_MG_RELAY`).
+    relay: Option<self::relay::Relay>,
 }
 
 impl MuseGlimmerRank {
@@ -74,9 +99,40 @@ impl MuseGlimmerRank {
         plan: &SM70ExecutionPlan,
         rank: usize,
     ) -> Result<Self> {
+        Self::build(sess, arena, model_cfg, plan, rank, None)
+    }
+
+    /// A runner that only reads: some layers of long prompt passes, for a board that writes. Without drafter and pictures,
+    /// with the same `kv_blocks` blocks of chat memory as that board, so that block numbers mean the same on both.
+    pub fn new_helper(
+        sess: &Session,
+        arena: WeightArena,
+        model_cfg: &ModelConfig,
+        plan: &SM70ExecutionPlan,
+        rank: usize,
+        kv_blocks: usize,
+    ) -> Result<Self> {
+        let mut plan = plan.clone();
+        plan.mtp_steps = 0;
+        plan.enable_prefix_cache = false;
+        plan.relay_legs.clear();
+        Self::build(sess, arena, model_cfg, &plan, rank, Some(kv_blocks))
+    }
+
+    fn build(
+        sess: &Session,
+        arena: WeightArena,
+        model_cfg: &ModelConfig,
+        plan: &SM70ExecutionPlan,
+        rank: usize,
+        helper_blocks: Option<usize>,
+    ) -> Result<Self> {
         let stream = sess.compute_stream();
         let tp = plan.tp_size.max(1);
         let meta = load_or_fallback_meta(&arena, model_cfg, tp, stream)?;
+        if tp == 1 {
+            single::report_layout()?;
+        }
 
         let vocab_size = meta.vocab_size as i32;
         let unpadded_vocab_size = meta.unpadded_vocab_size as i32;
@@ -146,9 +202,9 @@ impl MuseGlimmerRank {
                     *global_scale *= mult;
                     true
                 }
-                // `pack_muse_glimmer` folds `output_multiplier` into dense FP16 `lm_head.weight`
-                // so both target logits and DFlash-2 `SpecCandidateSelector` (QPN8 top-K) see
-                // identically scaled logits with zero extra runtime scaling launch.
+                // `pack_muse_glimmer` folds `output_multiplier` into dense FP16 `lm_head.weight`,
+                // so target logits need no scaling launch of their own. The DFlash-2 selector reads
+                // the same head and follows its scale (`follow_head_scale`).
                 LinearWeight::Fp16 { .. } => true,
                 _ => false,
             }
@@ -211,7 +267,7 @@ impl MuseGlimmerRank {
             lm_head.init_qpn8_qpn4_heads(sess, true, stream)?;
         }
 
-        let scratch = MuseGlimmerScratch::alloc(
+        let mut scratch = MuseGlimmerScratch::alloc(
             sess,
             max_step_tokens,
             max_logit_rows,
@@ -221,6 +277,8 @@ impl MuseGlimmerRank {
             local_kv_heads,
             head_dim,
             workspace_bytes,
+            tp,
+            max_batch,
             stream,
         )?;
 
@@ -233,7 +291,7 @@ impl MuseGlimmerRank {
             .max_context
             .max(4096)
             .min(model_cfg.max_position_embeddings.max(4096));
-        let cos_sin_cache = sess.alloc_buffer(max_pos * (head_dim as usize) * 4)?;
+        let cos_sin_cache = Arc::new(sess.alloc_buffer(max_pos * (head_dim as usize) * 4)?);
         ops_attention::rope_init_fp64_cache(
             DeviceMutPtr::from_buf(&cos_sin_cache),
             max_pos as i32,
@@ -271,53 +329,94 @@ impl MuseGlimmerRank {
 
         // All-Fixed-First: load vision sidecar AND DFlash-2 Phase-1 (weights, M8 packs, RoPE,
         // aux taps, draft scratch, candidate selector) BEFORE measuring live VRAM for KV!
-        let (vision, vision_scratch, vision_weights) = match vision::MuseGlimmerVisionState::load(
-            sess,
-            None,
-            arena.pack_dir(),
-            rank,
-            tp,
-            stream,
-        )? {
+        let tower = if helper_blocks.is_some() {
+            None
+        } else {
+            vision::MuseGlimmerVisionState::load(sess, None, arena.pack_dir(), rank, tp, stream)?
+        };
+        let (vision, vision_scratch, vision_weights) = match tower {
             Some((v, scratch_bytes, weight_bytes)) => (Some(v), scratch_bytes, weight_bytes),
             None => (None, 0, 0),
         };
-        let mut dflash2 = if let Some(ref dm) = df_meta {
-            Some(SharedDFlash2Engine::init_without_kv(
-                sess,
-                &arena,
-                dm,
-                DFlash2HostConfig {
-                    hidden_size,
-                    vocab_size,
-                    rms_eps: meta.rms_norm_eps,
-                    gemma_rms_norm: false,
-                    rope_theta: meta.rope_theta,
-                    tp_size: tp,
-                    rank,
-                    kv_codec: plan.kv_codec,
-                    block_size: block_size as i32,
-                    total_kv_blocks: 0,
-                    max_pos,
-                    max_step_tokens,
-                    max_batch,
-                    max_blocks_per_seq_cap: 1,
-                    dummy_kv_block: 0,
-                    dummy_gdn_slot: 0,
-                    phys_dummy_gdn_slot: 0,
-                    df_max_batch,
-                    df_steps,
-                    target_layer_ids: None,
-                    mask_token_id: None,
-                    draft_head_mode: DFlash2DraftHeadMode::QpnOrCertify,
-                },
-                stream,
-            )?)
-        } else {
-            None
+        let (mut dflash2, use_dfrows) = dflash2::DraftSetup {
+            rank,
+            max_pos,
+            max_step_tokens,
+            max_batch,
+            df_max_batch,
+            df_steps,
+            head_scale: lm_head_scaled_in_weight.then_some(mult),
+        }
+        .load(sess, &arena, df_meta.as_ref(), &meta, plan, stream)?;
+        let reused_bytes = single::share_scratch(
+            tp,
+            &mut scratch,
+            dflash2.as_mut().zip(df_meta.as_ref()),
+            &meta,
+            &cos_sin_cache,
+        )?;
+        let draft_head_bytes = match dflash2.as_mut() {
+            Some(_) if tp == 1 => 0,
+            Some(df) => df.prepare_projected_head(sess, &arena, &lm_head, stream)?,
+            None => 0,
         };
+        // A helper board of the relay has no drafter and writes nothing: what shapes writing rounds is not for it.
+        let writes = helper_blocks.is_none();
+        let best = words::BestWord::prepare(sess, &lm_head, writes && dflash2.is_some(), stream)?;
+        let sure = onecat_plan::mg_switch("ONECAT_MG_SURE")? && writes;
+        // Without a head of its own on every card the drafts come without the selector, and its scores stay unwritten.
+        if sure
+            && (!lm_head.vocab_owned()
+                || dflash2
+                    .as_ref()
+                    .is_none_or(|df| !df.has_candidate_selector()))
+        {
+            bail!(
+                "ONECAT_MG_SURE needs a drafter with a candidate selector and a head split over the cards"
+            );
+        }
+        if sure && rank == 0 {
+            info!("ONECAT_MG_SURE=1: a surer drafter has more of its words checked");
+        }
+        let sampled = onecat_plan::mg_switch("ONECAT_MG_SAMPLED")? && writes;
+        if sampled && dflash2.is_none() {
+            bail!("ONECAT_MG_SAMPLED needs a drafter");
+        }
+        if sampled && rank == 0 {
+            info!(
+                "ONECAT_MG_SAMPLED=1: the check's scores are sampled once, before the drafter's sync"
+            );
+        }
+        let last_kv = onecat_plan::mg_switch("ONECAT_MG_LASTKV")?;
+        if last_kv && rank == 0 {
+            info!(
+                "ONECAT_MG_LASTKV=1: a prompt pass nobody takes a word from ends with its last layer's K and V"
+            );
+        }
+        let skip_unseen = onecat_plan::mg_switch("ONECAT_MG_DFSKIP")? && writes;
+        if skip_unseen && df_meta.as_ref().is_none_or(|dm| dm.sliding_window <= 0) {
+            bail!("ONECAT_MG_DFSKIP needs a drafter that looks back over a window");
+        }
+        if skip_unseen && rank == 0 {
+            info!(
+                "ONECAT_MG_DFSKIP=1: the drafter's memory is filled from the rows its window will still reach"
+            );
+        }
         ops_mem::stream_sync(stream)?;
 
+        let relay_bytes = self::relay::ParcelSizes::new(
+            plan.prefill_chunk,
+            tp,
+            hidden_size as usize,
+            block_size,
+            block_size * (local_kv_heads * head_dim) as usize * 2,
+        )
+        .at_home(
+            &plan.relay_legs,
+            dflash2
+                .as_ref()
+                .map_or(&[][..], SharedDFlash2Engine::target_layer_ids),
+        );
         let live_budget = budget::resolve_live_kv_and_swa_budget(
             sess,
             &arena,
@@ -339,9 +438,19 @@ impl MuseGlimmerRank {
             df_steps,
             vision_scratch,
             vision_weights,
+            draft_head_bytes + best.as_ref().map_or(0, words::BestWord::bytes),
+            relay_bytes,
             env_usize("ONECAT_GLIMMER_PREFIX_SLOTS"),
+            reused_bytes,
         )?;
-        let total_kv_blocks = live_budget.total_kv_blocks;
+        let total_kv_blocks = match helper_blocks {
+            Some(blocks) if blocks <= live_budget.total_kv_blocks => blocks,
+            Some(blocks) => bail!(
+                "relay: card {rank} of a helper board has room for {} blocks, the board that writes has {blocks}",
+                live_budget.total_kv_blocks
+            ),
+            None => live_budget.total_kv_blocks,
+        };
         let num_prefix_state_slots = live_budget.num_prefix_state_slots;
         let swa_layout = live_budget.swa_layout;
         let ring_total = live_budget.ring_total;
@@ -445,8 +554,11 @@ impl MuseGlimmerRank {
         }
 
         ops_mem::stream_sync(stream)?;
-        let use_direct_push =
-            plan.accel.comm.policy == CommAccelPolicy::DirectPushArRmsNorm && tp > 1;
+        let kernels = types::RoundKernels::prepare(plan, &meta, rank, stream)?;
+        let row_tree = tree::RowTree::prepare(sess, kernels.attn1, sure, writes, stream)?;
+        if row_tree.is_some() && rank == 0 {
+            info!("ONECAT_MG_TREE: the drafts of a chat that is alone are a tree");
+        }
         let softmax_scale = meta.qk_scale_factor / (head_dim as f32).sqrt();
         if rank == 0 {
             info!(
@@ -458,7 +570,7 @@ impl MuseGlimmerRank {
                 local_q_heads,
                 local_kv_heads,
                 nvfp4 = meta.is_nvfp4,
-                direct_push = use_direct_push,
+                direct_push = kernels.direct_push,
                 usable_kv_blocks = kv_arena.usable_blocks,
                 graph_max_kv_len,
                 dflash2_steps = df_steps,
@@ -498,7 +610,10 @@ impl MuseGlimmerRank {
             d_ones_d,
             kv_arena,
             graph_max_kv_len,
-            use_direct_push,
+            kernels,
+            use_dfrows,
+            last_kv,
+            skip_unseen,
         });
         Ok(Self {
             shared,
@@ -506,6 +621,7 @@ impl MuseGlimmerRank {
             accel: plan.accel.clone(),
             step_io,
             lm_head,
+            best,
             lm_head_scaled_in_weight,
             dflash2,
             capture_spec_k: df_steps,
@@ -515,6 +631,16 @@ impl MuseGlimmerRank {
             num_prefix_state_slots,
             df_tails,
             vision,
+            mg_clock: if helper_blocks.is_some() {
+                None
+            } else {
+                MgClock::from_env(rank)?
+            },
+            sure,
+            sampled,
+            row_tree,
+            sync_order: self::dflash2::SyncOrder::InRound,
+            relay: None,
         })
     }
 
@@ -586,6 +712,21 @@ impl MuseGlimmerRank {
             .map_or(DevicePtr::null(), |r| DevicePtr::from_buf(&r.d_block_table))
     }
 
+    /// Where the prepared step's metadata lies on the device.
+    fn step_ptrs(&self) -> StepPtrs {
+        StepPtrs {
+            token_ids: DevicePtr::from_buf(&self.step_io.d_token_ids),
+            positions: DevicePtr::from_buf(&self.step_io.d_positions),
+            slot_mapping: DevicePtr::from_buf(&self.step_io.d_slot_mapping),
+            block_table: DevicePtr::from_buf(&self.step_io.d_block_table),
+            seq_lens: DevicePtr::from_buf(&self.step_io.d_seq_lens),
+            query_start_loc: DevicePtr::from_buf(&self.step_io.d_query_start_loc),
+            swa_slot_mapping: self.swa_slot_mapping_ptr(),
+            swa_block_table: self.swa_block_table_ptr(),
+            families: DevicePtr::null(),
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn forward_prepared_impl(
         &mut self,
@@ -600,36 +741,41 @@ impl MuseGlimmerRank {
         cancel: Option<StepCancelContext<'_>>,
         stream: OnecatStream,
     ) -> Result<ForwardOutcome> {
-        let ptrs = StepPtrs {
-            token_ids: DevicePtr::from_buf(&self.step_io.d_token_ids),
-            positions: DevicePtr::from_buf(&self.step_io.d_positions),
-            slot_mapping: DevicePtr::from_buf(&self.step_io.d_slot_mapping),
-            block_table: DevicePtr::from_buf(&self.step_io.d_block_table),
-            seq_lens: DevicePtr::from_buf(&self.step_io.d_seq_lens),
-            query_start_loc: DevicePtr::from_buf(&self.step_io.d_query_start_loc),
-            swa_slot_mapping: self.swa_slot_mapping_ptr(),
-            swa_block_table: self.swa_block_table_ptr(),
+        if let Some(clock) = self.mg_clock.as_mut() {
+            clock.interrupt();
+        }
+        let ptrs = self.step_ptrs();
+        let words = logit_token_indices.is_none_or(|rows| !rows.is_empty());
+        let completed = if self.relay_armed() {
+            self.home_leg(sess, comm, words, stream)?;
+            true
+        } else {
+            forward_backbone(
+                sess,
+                comm,
+                &self.shared,
+                &self.scratch,
+                self.swa_ring.as_ref().map(|r| &r.arena),
+                self.dflash2.as_ref().map(|d| d.shared.as_ref()),
+                self.dflash2.as_ref().map(|d| d.d_aux_taps.as_slice()),
+                num_seqs,
+                num_tokens,
+                max_q_len,
+                max_kv_len,
+                max_blocks_per_seq,
+                &ptrs,
+                cancel,
+                stream,
+                self.vision.as_mut(),
+                true,
+                words,
+            )?
         };
-        let completed = forward_backbone(
-            sess,
-            comm,
-            &self.shared,
-            &self.scratch,
-            self.swa_ring.as_ref().map(|r| &r.arena),
-            self.dflash2.as_ref().map(|d| d.shared.as_ref()),
-            self.dflash2.as_ref().map(|d| d.d_aux_taps.as_slice()),
-            num_seqs,
-            num_tokens,
-            max_q_len,
-            max_kv_len,
-            max_blocks_per_seq,
-            &ptrs,
-            cancel,
-            stream,
-            self.vision.as_mut(),
-        )?;
         if !completed {
             return Ok(ForwardOutcome::Aborted);
+        }
+        if !words {
+            return Ok(ForwardOutcome::Completed(self.lm_head.logits_ptr()));
         }
         let (lm_in, lm_rows) = self.lm_head.select_lm_input(
             &self.scratch.d_hidden,
@@ -712,48 +858,4 @@ fn env_usize(name: &str) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::muse_glimmer_spec_widths_for_bucket;
-
-    #[test]
-    fn bucket_widths_scale_7_4_3_across_concurrency() {
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(7, 1), vec![7, 4, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(7, 2), vec![7, 4, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(7, 4), vec![7, 4, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(7, 8), vec![4, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(7, 16), vec![3, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(7, 32), vec![3, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(4, 1), vec![4, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(4, 16), vec![3, 2, 1]);
-        assert_eq!(muse_glimmer_spec_widths_for_bucket(2, 16), vec![2, 1]);
-        assert!(muse_glimmer_spec_widths_for_bucket(0, 1).is_empty());
-    }
-
-    #[test]
-    fn swa_ring_geometry_for_glimmer_fp16_tp4() {
-        // 13 global + 39 SWA-2048 layers, 1 local KV head of 128, 4096-token steps,
-        // 16 sequences and 16 prefix snapshots.
-        let l = onecat_plan::Inkling2CacheLayout::resolve(
-            13,
-            39,
-            0,
-            0,
-            onecat_plan::KvCodecKind::Fp16,
-            16,
-            1,
-            128,
-            2048,
-            4096,
-            16,
-            16,
-        );
-        assert_eq!(l.ring_blocks, 385);
-        assert_eq!(l.tail_blocks, 129);
-        assert_eq!(l.num_active_rings, 18);
-        assert_eq!(l.main_global_bytes_per_block, 13 * 8192);
-        assert_eq!(
-            l.total_swa_fixed_bytes,
-            39 * ((19 * 385 + 1) + (16 * 129 + 1)) * 8192
-        );
-    }
-}
+mod tests;

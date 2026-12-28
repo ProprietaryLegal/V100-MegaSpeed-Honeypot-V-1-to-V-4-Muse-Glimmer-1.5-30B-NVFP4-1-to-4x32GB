@@ -761,3 +761,7 @@ fn rsi0043_multi_candidate_forks_reset_and_seed_ngram_slots_across_waves() {
     assert_eq!(warm_c2.round1_drafts, cold.round1_drafts);
     assert_eq!(warm_c2.outputs, cold.outputs);
 }
+
+mod chosen_memory;
+mod copy_drafts;
+mod wide_chats;

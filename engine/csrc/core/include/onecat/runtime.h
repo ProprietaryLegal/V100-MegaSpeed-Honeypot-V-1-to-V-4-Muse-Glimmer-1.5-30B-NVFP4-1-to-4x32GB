@@ -32,6 +32,14 @@ OnecatStatus onecat_stream_create(OnecatSession sess, int32_t high_priority,
 void onecat_stream_destroy(OnecatStream stream);
 OnecatStatus onecat_stream_sync(OnecatStream stream);
 
+// The arm (0 or 1) on which the calling thread launches and records from now on: kernels of this build whose switch
+// says "ab" take the maker's form on arm 0 and ours on arm 1 (runtime/mg_switch.hpp).
+OnecatStatus onecat_mg_arm_set(int32_t arm);
+
+// Lets the cards `device_a` and `device_b` of this process copy straight into each other's memory. An error where the
+// machine has no such way between them.
+OnecatStatus onecat_devices_link(int32_t device_a, int32_t device_b);
+
 OnecatStatus onecat_event_create(OnecatSession sess, bool enable_timing,
                                  OnecatEvent* out_event);
 void onecat_event_destroy(OnecatEvent event);

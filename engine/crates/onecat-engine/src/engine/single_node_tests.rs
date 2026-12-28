@@ -12,7 +12,7 @@ use super::super::types::{ControlCmd, EngineStats, RankInitReport, SleepState};
 use super::*;
 use crate::request::{CancellationToken, FinishReason, GenerateRequest, SamplingParams};
 
-fn dummy_tokenizer() -> Arc<Tokenizer> {
+pub(crate) fn dummy_tokenizer() -> Arc<Tokenizer> {
     let entries: Vec<String> = (0..64u32).map(|i| format!("\"t{i}\":{i}")).collect();
     let json = format!(
         r#"{{"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":null,"pre_tokenizer":null,"post_processor":null,"decoder":null,"model":{{"type":"WordLevel","vocab":{{{}}},"unk_token":"t0"}}}}"#,
@@ -36,6 +36,7 @@ fn test_sched_cfg() -> SchedulerRebuildConfig {
         spec_dynamic: false,
         configured_mtp_steps: 0,
         uses_ngram_drafter: false,
+        copy_drafts: false,
         tp_size: 2,
         dcp_size: 1,
         eos_token_ids: vec![63],
@@ -56,6 +57,8 @@ fn mock_wake_report(rank: usize) -> RankInitReport {
         mtp_captured_buckets: vec![1, 2, 4],
         mtp_lazy_buckets: vec![1, 2, 4, 8],
         captured_spec_ks: vec![(1, vec![2]), (2, vec![2]), (4, vec![2]), (8, vec![2])],
+        wide_copy_steps: 0,
+        chooses_width: false,
         free_after_capture: 1 << 30,
         usable_kv_blocks: 64,
         l1_hot_kv_blocks: 64,
@@ -73,7 +76,7 @@ fn mock_wake_report(rank: usize) -> RankInitReport {
         has_vision_tower: false,
     }
 }
-fn push_test_req(
+pub(crate) fn push_test_req(
     shared: &SharedState,
     id: u64,
     prompt_tokens: Vec<i32>,
@@ -143,7 +146,8 @@ fn async_overlap_coordinator_tp2_standard_and_mtp_deterministic_output() {
                     WorkerCmd::Adapter(_)
                     | WorkerCmd::CreatePrefillLane { .. }
                     | WorkerCmd::SetMainRestrictedPartition(_)
-                    | WorkerCmd::DrainPrimary(_) => unreachable!(),
+                    | WorkerCmd::DrainPrimary(_)
+                    | WorkerCmd::JoinRelay { .. } => unreachable!(),
                     WorkerCmd::Shutdown => break,
                     WorkerCmd::Sleep => {
                         if done_tx
@@ -320,7 +324,8 @@ fn sleep_drains_rejects_and_wake_resumes_exact_generation() {
                     WorkerCmd::Adapter(_)
                     | WorkerCmd::CreatePrefillLane { .. }
                     | WorkerCmd::SetMainRestrictedPartition(_)
-                    | WorkerCmd::DrainPrimary(_) => unreachable!(),
+                    | WorkerCmd::DrainPrimary(_)
+                    | WorkerCmd::JoinRelay { .. } => unreachable!(),
                     WorkerCmd::Shutdown => break,
                     WorkerCmd::Sleep => {
                         loaded.store(false, Ordering::SeqCst);
@@ -543,7 +548,8 @@ fn run_overlap_v2_scenario(enable_lookahead: bool) -> (TokenStreamOut, TokenStre
                     WorkerCmd::Adapter(_)
                     | WorkerCmd::CreatePrefillLane { .. }
                     | WorkerCmd::SetMainRestrictedPartition(_)
-                    | WorkerCmd::DrainPrimary(_) => unreachable!(),
+                    | WorkerCmd::DrainPrimary(_)
+                    | WorkerCmd::JoinRelay { .. } => unreachable!(),
                     WorkerCmd::Shutdown => break,
                     WorkerCmd::Step(step) => {
                         let n = step.input.num_seqs as usize;

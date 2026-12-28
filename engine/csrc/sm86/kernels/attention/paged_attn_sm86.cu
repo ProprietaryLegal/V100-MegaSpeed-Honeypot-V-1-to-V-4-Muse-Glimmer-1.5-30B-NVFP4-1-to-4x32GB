@@ -941,6 +941,28 @@ extern "C" OnecatStatus onecat_paged_attention_gated_fp16(
   return dispatch_paged_attn_sm86(sess, desc, gate, stream);
 }
 
+extern "C" OnecatStatus onecat_gqa_round_prepare(OnecatStream stream, bool* available) {
+  if (!stream || !available) return ONECAT_ERR_INVALID_ARG;
+  *available = false;
+  return ONECAT_OK;
+}
+
+extern "C" OnecatStatus onecat_gqa_round_fp16(
+    const OnecatQkNormRopeKvDesc*, const OnecatPagedAttnDesc*, const void*, OnecatStream) {
+  return ONECAT_ERR_UNSUPPORTED;
+}
+
+extern "C" OnecatStatus onecat_gqa_round_tree_fp16(
+    const OnecatQkNormRopeKvDesc*, const OnecatPagedAttnDesc*, const void*, const int32_t*,
+    OnecatStream) {
+  return ONECAT_ERR_UNSUPPORTED;
+}
+
+extern "C" OnecatStatus onecat_kv_rows_keep(void* const*, int32_t, int32_t, const int32_t*,
+                                            const int32_t*, int32_t, OnecatStream) {
+  return ONECAT_ERR_UNSUPPORTED;
+}
+
 extern "C" OnecatStatus onecat_attn_dcp_paged_lse(
     OnecatSession sess, const OnecatDcpPagedLseDesc* desc,
     OnecatStream stream) {

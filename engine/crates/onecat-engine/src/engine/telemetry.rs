@@ -327,6 +327,8 @@ pub struct SpecTelemetryStats {
     pub trimmed_tokens: u64,
     pub rounds_by_k: [u64; 8],
     pub batch_rounds_by_k: [u64; 8],
+    /// Sequence rounds with more than 8 drafts (copied from the chat's own text).
+    pub wider_rounds: u64,
     pub spec_active_batch_hist: [u64; 65],
     pub spec_round_wall_us: u64,
     pub regular_decode_steps: u64,
@@ -349,6 +351,7 @@ impl Default for SpecTelemetryStats {
             trimmed_tokens: 0,
             rounds_by_k: [0; 8],
             batch_rounds_by_k: [0; 8],
+            wider_rounds: 0,
             spec_active_batch_hist: [0; 65],
             spec_round_wall_us: 0,
             regular_decode_steps: 0,
@@ -385,6 +388,8 @@ impl SpecTelemetryStats {
             if (1..=8).contains(&active_k) {
                 self.batch_rounds_by_k[active_k - 1] += 1;
                 self.rounds_by_k[active_k - 1] += seq_rounds as u64;
+            } else if active_k > 8 {
+                self.wider_rounds += seq_rounds as u64;
             }
         }
         self.spec_seq_rounds += seq_rounds as u64;
@@ -428,6 +433,7 @@ impl SpecTelemetryStats {
             trimmed_tokens: self.trimmed_tokens.saturating_sub(before.trimmed_tokens),
             rounds_by_k: [0; 8],
             batch_rounds_by_k: [0; 8],
+            wider_rounds: self.wider_rounds.saturating_sub(before.wider_rounds),
             spec_active_batch_hist: [0; 65],
             spec_round_wall_us: self
                 .spec_round_wall_us
@@ -532,6 +538,9 @@ impl SpecTelemetryStats {
             if n > 0 {
                 parts.push(format!("{}:{n}", i + 1));
             }
+        }
+        if self.wider_rounds > 0 {
+            parts.push(format!(">8:{}", self.wider_rounds));
         }
         format!("{{{}}}", parts.join(","))
     }

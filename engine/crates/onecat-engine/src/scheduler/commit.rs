@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use onecat_models::{CANCEL_PACER_MIN_TOKENS, MtpRoundInput, MtpSyncInput};
+use onecat_models::{CANCEL_PACER_MIN_TOKENS, MtpRoundInput, MtpSyncInput, WidthChoice};
 use tracing::warn;
 
 use crate::request::{
@@ -19,6 +19,25 @@ use super::{
     ContinuousScheduler, PenaltyHistoryCsr, ScheduledMtpRound, ScheduledSeqMeta, ScheduledStep,
     StepCommitStats,
 };
+
+/// The rows of a tree of drafts whose K and V must move (`ONECAT_MG_TREE`).
+fn moved_rows(round: &MtpRoundInput) -> Vec<usize> {
+    let rows = round.choice.as_ref().and_then(WidthChoice::moved_rows);
+    rows.map_or_else(Vec::new, <[usize]>::to_vec)
+}
+
+/// The chat has ended, but its memory goes on: a later turn may begin with it.
+fn keep_only(kept_rows: Vec<usize>) -> Option<MtpSyncInput> {
+    (!kept_rows.is_empty()).then(|| MtpSyncInput {
+        num_seqs: 0,
+        mtp_steps: 0,
+        sync_tokens: Vec::new(),
+        accept_indices: Vec::new(),
+        mtp_seq_slots: Vec::new(),
+        bucket_size: None,
+        kept_rows,
+    })
+}
 
 impl ContinuousScheduler {
     pub(super) fn build_penalty_csr_for_seqs(
@@ -215,6 +234,7 @@ impl ContinuousScheduler {
                 }
             }
         }
+        self.make_state_room_ahead();
         let hicache_evict_ops = self.kv_pool.take_evict_ops();
         let hicache_prefetch_ops = std::mem::take(&mut self.pending_hicache_prefetch);
         let (state_l2_demote_ops, state_l2_promote_ops) = self.take_state_l2_ops();
@@ -237,7 +257,11 @@ impl ContinuousScheduler {
                 .collect();
             (samp, sds)
         };
+        let copy_drafts = self.chat_proposals(rows, k);
+        let choice =
+            (copy_drafts.is_empty() && self.width_is_chosen(rows, k)).then(WidthChoice::default);
         Some(ScheduledMtpRound {
+            drafter_rests: copy_drafts.len() == num_seqs,
             round: MtpRoundInput {
                 num_seqs: num_seqs as i32,
                 mtp_steps: k as i32,
@@ -253,6 +277,8 @@ impl ContinuousScheduler {
                 materialize_logits: !all_pure_greedy,
                 rope_pos_deltas,
                 draft_sampling: Vec::new(),
+                copy_drafts,
+                choice,
             },
             seq_ids,
             old_gdn_slots,
@@ -425,6 +451,9 @@ impl ContinuousScheduler {
         for &fid in finished_ids {
             if let Some(pos) = self.running.iter().position(|s| s.req.id == fid) {
                 let seq = self.running.remove(pos);
+                if let Some(index) = &seq.chat_copy {
+                    index.finish(fid);
+                }
                 let Some(mut seq) = self.try_hold_finished_prefill(seq) else {
                     continue;
                 };
@@ -532,6 +561,7 @@ impl ContinuousScheduler {
         }
         self.release_tail_save_pins(&scheduled.tail_saves);
         self.drain_deferred_gdn_slot_recycles();
+        let saves = self.prompt_saves_of(scheduled);
 
         for (i, meta) in scheduled.seqs.iter().enumerate() {
             let Some(seq) = self.running.iter_mut().find(|s| s.req.id == meta.seq_id) else {
@@ -579,13 +609,16 @@ impl ContinuousScheduler {
 
             if !scheduled.input.is_pure_decode {
                 seq.prompt_processed += meta.chunk_tokens;
+                if let Some(index) = &mut seq.chat_copy {
+                    index.extend(&seq.all_tokens[..seq.prompt_processed]);
+                }
                 stats.prefill_tokens += meta.chunk_tokens;
                 super::vision_prefix::commit_prefill_kv_prefix(
                     &mut self.kv_pool,
                     &self.prompt_keys,
                     hybrid_active,
                     seq,
-                    &scheduled.pending_gdn_saves,
+                    &saves.pending,
                     self.mtp_prefix_next,
                 );
                 if seq.req.cancel.is_cancelled() || seq.req.tx.is_closed() {
@@ -627,8 +660,8 @@ impl ContinuousScheduler {
             deferred.push(item);
         }
 
-        self.commit_pending_gdn_saves(&scheduled.pending_gdn_saves);
-        self.queue_prompt_tail_saves(&scheduled.deferred_tail_saves);
+        self.commit_pending_gdn_saves(&saves.pending);
+        self.queue_prompt_tail_saves(&saves.deferred);
         self.free_finished_seqs(&finished_ids);
         (stats, deferred)
     }
@@ -898,12 +931,14 @@ impl ContinuousScheduler {
         let mut stats = StepCommitStats::default();
         let k = scheduled.round.mtp_steps as usize;
         let k1 = k + 1;
+        let checked = scheduled.round.checked_steps();
         let b = scheduled.seq_ids.len();
 
         let mut sync_tokens = vec![0i32; b * k1];
         let mut accept_indices = vec![0i32; b];
         let mut mtp_seq_slots = vec![-1i32; b];
         let mut any_alive = false;
+        let mut kept_rows = Vec::new();
         let mut finished_ids = Vec::new();
         let mut deferred = Vec::with_capacity(b * k1);
         let max_ctx = self.max_context;
@@ -930,13 +965,14 @@ impl ContinuousScheduler {
                 continue;
             };
 
-            let seq_verify = &verify[i * k1..(i + 1) * k1];
+            kept_rows = moved_rows(&scheduled.round);
+            let seq_verify = &verify[i * k1..=i * k1 + checked];
             let j = if let Some(counts) = accepted_counts {
-                (counts[i] - 1).clamp(0, k as i32) as usize
+                (counts[i] - 1).clamp(0, checked as i32) as usize
             } else {
-                let seq_drafts = &drafts[i * k..(i + 1) * k];
+                let seq_drafts = &drafts[i * k..i * k + checked];
                 let mut m = 0usize;
-                while m < k && seq_drafts[m] == seq_verify[m] {
+                while m < checked && seq_drafts[m] == seq_verify[m] {
                     m += 1;
                 }
                 m
@@ -953,13 +989,16 @@ impl ContinuousScheduler {
 
                 let old_kv_len = seq.kv_len;
                 let seq_id = seq.req.id;
-                self.adaptive_spec.observe_round(seq_id, j, k);
+                // What a copy hit says nothing about the drafter's own hits.
+                if seq.chat_copy.as_mut().is_none_or(|index| index.observe(j)) {
+                    self.adaptive_spec.observe_round(seq_id, j, checked);
+                }
                 stats.mtp_rounds += 1;
-                stats.mtp_draft_proposed += k;
+                stats.mtp_draft_proposed += checked;
                 stats.mtp_draft_accepted += j;
                 stats.mtp_verified_tokens += j + 1;
                 if let Some(detok) = self.detok_states.get_mut(&seq_id) {
-                    detok.record_spec_round(k, j);
+                    detok.record_spec_round(checked, j);
                 }
 
                 for t in 0..=j {
@@ -1033,7 +1072,7 @@ impl ContinuousScheduler {
                 target: "onecat_engine::step_batch",
                 phase = "mtp_commit",
                 batch_width = b,
-                k,
+                k = checked,
                 seq_ids = ?scheduled.seq_ids,
                 accept_indices = ?accept_indices,
                 trimmed = stats.mtp_verified_tokens.saturating_sub(stats.mtp_accepted_tokens),
@@ -1051,9 +1090,10 @@ impl ContinuousScheduler {
                 accept_indices,
                 mtp_seq_slots,
                 bucket_size,
+                kept_rows,
             })
         } else {
-            None
+            keep_only(kept_rows)
         };
         (stats, sync_input, deferred)
     }
@@ -1106,12 +1146,14 @@ impl ContinuousScheduler {
         let mut stats = StepCommitStats::default();
         let k = scheduled.round.mtp_steps as usize;
         let k1 = k + 1;
+        let checked = scheduled.round.checked_steps();
         let b = scheduled.seq_ids.len();
 
         let mut sync_tokens = vec![0i32; b * k1];
         let mut accept_indices = vec![0i32; b];
         let mut mtp_seq_slots = vec![-1i32; b];
         let mut any_alive = false;
+        let mut kept_rows = Vec::new();
         let mut finished_ids = Vec::new();
         let max_ctx = self.max_context;
         let now = Instant::now();
@@ -1137,13 +1179,14 @@ impl ContinuousScheduler {
                 continue;
             };
 
-            let seq_verify = &verify[i * k1..(i + 1) * k1];
+            kept_rows = moved_rows(&scheduled.round);
+            let seq_verify = &verify[i * k1..=i * k1 + checked];
             let j = if let Some(counts) = accepted_counts {
-                (counts[i] - 1).clamp(0, k as i32) as usize
+                (counts[i] - 1).clamp(0, checked as i32) as usize
             } else {
-                let seq_drafts = &drafts[i * k..(i + 1) * k];
+                let seq_drafts = &drafts[i * k..i * k + checked];
                 let mut m = 0usize;
-                while m < k && seq_drafts[m] == seq_verify[m] {
+                while m < checked && seq_drafts[m] == seq_verify[m] {
                     m += 1;
                 }
                 m
@@ -1160,13 +1203,16 @@ impl ContinuousScheduler {
 
                 let old_kv_len = seq.kv_len;
                 let seq_id = seq.req.id;
-                self.adaptive_spec.observe_round(seq_id, j, k);
+                // What a copy hit says nothing about the drafter's own hits.
+                if seq.chat_copy.as_mut().is_none_or(|index| index.observe(j)) {
+                    self.adaptive_spec.observe_round(seq_id, j, checked);
+                }
                 stats.mtp_rounds += 1;
-                stats.mtp_draft_proposed += k;
+                stats.mtp_draft_proposed += checked;
                 stats.mtp_draft_accepted += j;
                 stats.mtp_verified_tokens += j + 1;
                 if let Some(detok) = self.detok_states.get_mut(&seq_id) {
-                    detok.record_spec_round(k, j);
+                    detok.record_spec_round(checked, j);
                 }
 
                 for t in 0..=j {
@@ -1240,7 +1286,7 @@ impl ContinuousScheduler {
                 target: "onecat_engine::step_batch",
                 phase = "mtp_commit",
                 batch_width = b,
-                k,
+                k = checked,
                 seq_ids = ?scheduled.seq_ids,
                 accept_indices = ?accept_indices,
                 trimmed = stats.mtp_verified_tokens.saturating_sub(stats.mtp_accepted_tokens),
@@ -1258,9 +1304,10 @@ impl ContinuousScheduler {
                 accept_indices,
                 mtp_seq_slots,
                 bucket_size,
+                kept_rows,
             })
         } else {
-            None
+            keep_only(kept_rows)
         };
         (stats, sync_input)
     }

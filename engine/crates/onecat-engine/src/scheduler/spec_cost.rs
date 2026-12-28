@@ -222,6 +222,7 @@ impl ContinuousScheduler {
     /// sample there instead of measuring just the verifier or synchronizing the stream.
     pub(crate) fn start_sync_sample(&mut self, scheduled: &ScheduledMtpRound, started: Instant) {
         if !self.dynamic_spec_enabled()
+            || scheduled.drafter_rests
             || !scheduled.token_masks.is_empty()
             || !scheduled.hicache_prefetch_ops.is_empty()
             || !scheduled.hicache_evict_ops.is_empty()
@@ -243,7 +244,7 @@ impl ContinuousScheduler {
                     .max(0) as usize,
                 scheduled.round.materialize_logits,
             ),
-            k: scheduled.round.mtp_steps as usize,
+            k: scheduled.round.checked_steps(),
             started,
         });
     }

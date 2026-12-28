@@ -13,9 +13,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cfloat>
+#include <cstdio>
 #include <type_traits>
 
 #include "paged_attn_common.cuh"
+#include "paged_attn_prefill_d128_global.cuh"
+#include "runtime/mg_switch.hpp"
 
 namespace {
 
@@ -545,23 +548,70 @@ __global__ __launch_bounds__(256, 4) void fa2_prefill_d128_combine_kernel(
                        lo, hi, (l_sum > 0.0f) ? 1.0f / l_sum : 0.0f);
 }
 
-template <OnecatKvCodec kCodec>
-OnecatStatus ensure_smem_attr(int dev) {
+template <auto Kernel, size_t Bytes>
+OnecatStatus configure_smem(int dev) {
   static std::atomic<uint32_t> configured{0u};
   const uint32_t bit = 1u << (dev & 31);
   if ((configured.load(std::memory_order_acquire) & bit) != 0u) return ONECAT_OK;
   OnecatStatus st = onecat::detail::check_cuda(
-      cudaFuncSetAttribute(fa2_prefill_d128_kernel<kCodec>,
-                           cudaFuncAttributeMaxDynamicSharedMemorySize,
-                           static_cast<int>(kSmemBytes)),
+      cudaFuncSetAttribute(Kernel, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                           static_cast<int>(Bytes)),
       "prefill_d128 MaxDynamicSharedMemorySize");
   if (st != ONECAT_OK) return st;
   st = onecat::detail::check_cuda(
-      cudaFuncSetAttribute(fa2_prefill_d128_kernel<kCodec>,
-                           cudaFuncAttributePreferredSharedMemoryCarveout, 100),
+      cudaFuncSetAttribute(Kernel, cudaFuncAttributePreferredSharedMemoryCarveout, 100),
       "prefill_d128 PreferredSharedMemoryCarveout");
   if (st == ONECAT_OK) configured.fetch_or(bit, std::memory_order_release);
   return st;
+}
+
+const auto global_switch = [] {
+  onecat::detail::MgSwitch option("ONECAT_MG_GLOBAL");
+  if (option.configured()) {
+    std::fprintf(stderr, "ONECAT_MG_GLOBAL configured for long FP16 prompts with 8 Q heads and 1 KV head%s\n",
+                 option.on() ? "" : " on arm 1");
+  }
+  return option;
+}();
+
+bool use_global(const OnecatPagedAttnDesc& d, int tiles, int whole, int split_k) {
+  if (!global_switch.on() || d.kv_codec != ONECAT_KV_FP16 || !d.is_causal ||
+      d.sliding_window > 0 || d.num_q_heads != 8 || d.num_kv_heads != 1 || d.block_size != 16 ||
+      d.max_q_len < 300 || d.max_q_len > 4096 || d.max_kv_len > 124096 ||
+      !(d.softmax_scale > 0.f)) return false;
+  // Do not replace an already deeply split reduction with fewer partials.
+  // It can have lower error, e.g. 19 query tiles split 21 ways at 120k.
+  if (whole == 0 && split_k >= kStripes) return false;
+  // Eight stripes per tile fit ten tiles per wave. At least 90% of the
+  // slots must be used. Shorter histories repay the join only on smaller
+  // passes or nearly full waves (128 of 130 for a half-pass).
+  const int slots = 10 * ((tiles + 9) / 10);
+  if (10 * tiles < 9 * slots) return false;
+  // Shorter captures at 12,288 keys missed the gated FP64 maximum.
+  const bool short_pass = tiles <= 64 || (tiles <= 128 && 100 * tiles >= 98 * slots);
+  const int min_keys = short_pass ? 16384 : 24576;
+  if (d.max_kv_len < min_keys) return false;
+  const size_t bytes = size_t(d.max_q_len) * 8 * kStripes * (kD + 2) * sizeof(float);
+  return d.workspace && d.workspace_bytes >= bytes &&
+         ((reinterpret_cast<uintptr_t>(d.q) | reinterpret_cast<uintptr_t>(d.k_cache) |
+           reinterpret_cast<uintptr_t>(d.v_cache) | reinterpret_cast<uintptr_t>(d.workspace)) & 15u) == 0;
+}
+
+OnecatStatus launch_global(const OnecatPagedAttnDesc& d, int device, cudaStream_t stream) {
+  OnecatStatus status = configure_smem<fa2_prefill_d128_kernel_global, kPromptSmem>(device);
+  if (status != ONECAT_OK) return status;
+  const int rows = d.num_tokens * 8;
+  float* out = static_cast<float*>(d.workspace);
+  float* peak = out + rows * kStripes * kD;
+  float* sum = peak + rows * kStripes;
+  dim3 grid((d.num_tokens + 15) / 16, kStripes);
+  fa2_prefill_d128_kernel_global<<<grid, 256, kPromptSmem, stream>>>(
+      static_cast<const uint4*>(d.q), static_cast<const uint4*>(d.k_cache),
+      static_cast<const uint4*>(d.v_cache), d.block_table, d.seq_lens, d.query_start_loc,
+      out, peak, sum, d.num_tokens, d.max_blocks_per_seq, d.softmax_scale * 1.4426950408889634f);
+  fa2_prefill_d128_combine_kernel<<<(rows + 15) / 16, 256, 0, stream>>>(
+      out, peak, sum, static_cast<half*>(d.output), 0, rows, kStripes, 8, 0, 8);
+  return onecat::detail::check_cuda(cudaGetLastError(), "prefill_d128 global");
 }
 
 template <OnecatKvCodec kCodec>
@@ -630,7 +680,13 @@ OnecatStatus try_launch(const OnecatPagedAttnDesc* desc, int cur_dev,
     }
   }
 
-  OnecatStatus st = ensure_smem_attr<kCodec>(cur_dev);
+  if constexpr (kCodec == ONECAT_KV_FP16) {
+    if (use_global(*desc, m_tiles, whole, split_k)) {
+      handled = true;
+      return launch_global(*desc, cur_dev, cu_stream);
+    }
+  }
+  OnecatStatus st = configure_smem<fa2_prefill_d128_kernel<kCodec>, kSmemBytes>(cur_dev);
   if (st != ONECAT_OK) return st;
   constexpr float kLog2E = 1.44269504088896340736f;
   for (int32_t kvh = 0; kvh < desc->num_kv_heads; ++kvh) {

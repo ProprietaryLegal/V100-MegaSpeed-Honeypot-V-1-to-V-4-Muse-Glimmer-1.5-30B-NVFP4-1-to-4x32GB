@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 1CatAI and contributors
 // 1Cat-vLLM 2.2.1 — Shared DFlash2 multi-codec context KV cache population (safe Rust).
 
+use std::ops::Range;
 use std::ptr;
 
 use anyhow::{Result, bail};
@@ -30,6 +31,66 @@ pub(super) fn dflash2_allow_qpn8_ctx_gemm(allow_global_bss: bool, num_tokens: i3
 }
 
 impl DFlash2Shared {
+    /// Norm, rope and write of the K and V of all draft layers from one `[num_tokens, K0 V0 K1 V1 ...]`, FP16.
+    pub(super) fn write_ctx_kv(
+        &self,
+        ctx_kv_all: DevicePtr,
+        positions: DevicePtr,
+        slot_mapping: DevicePtr,
+        num_tokens: i32,
+        stream: OnecatStream,
+    ) -> Result<()> {
+        if self.num_layers <= 16 {
+            let mut k_norm_ptrs = [DevicePtr::null(); 16];
+            let mut k_cache_ptrs = [DeviceMutPtr::null(); 16];
+            let mut v_cache_ptrs = [DeviceMutPtr::null(); 16];
+            for d in 0..self.num_layers {
+                k_norm_ptrs[d] = self.layers[d].k_norm_w;
+                k_cache_ptrs[d] = DeviceMutPtr::from_buf(&self.k_caches[d]);
+                v_cache_ptrs[d] = DeviceMutPtr::from_buf(&self.v_caches[d]);
+            }
+            ops_attn::spec_ctx_kv_norm_rope_write(
+                &OnecatSpecCtxKvWriteDesc {
+                    ctx_kv_all: ctx_kv_all.as_ptr(),
+                    k_norm_ptrs: DevicePtr::slice_as_raw_ptrs(&k_norm_ptrs[..self.num_layers]),
+                    k_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(&k_cache_ptrs[..self.num_layers]),
+                    v_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(&v_cache_ptrs[..self.num_layers]),
+                    cos_sin_cache: self.cos_sin_cache.as_ptr(),
+                    positions: positions.as_typed_ptr::<i32>(),
+                    slot_mapping: slot_mapping.as_typed_ptr::<i32>(),
+                    num_layers: self.num_layers as i32,
+                    num_tokens,
+                    num_kv_heads: self.local_kv_heads,
+                    rms_eps: self.host.rms_eps,
+                },
+                stream,
+            )?;
+        } else {
+            let k_norm_ptrs: Vec<DevicePtr> = self.layers.iter().map(|l| l.k_norm_w).collect();
+            let k_cache_ptrs: Vec<DeviceMutPtr> =
+                self.k_caches.iter().map(DeviceMutPtr::from_buf).collect();
+            let v_cache_ptrs: Vec<DeviceMutPtr> =
+                self.v_caches.iter().map(DeviceMutPtr::from_buf).collect();
+            ops_attn::spec_ctx_kv_norm_rope_write(
+                &OnecatSpecCtxKvWriteDesc {
+                    ctx_kv_all: ctx_kv_all.as_ptr(),
+                    k_norm_ptrs: DevicePtr::slice_as_raw_ptrs(&k_norm_ptrs),
+                    k_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(&k_cache_ptrs),
+                    v_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(&v_cache_ptrs),
+                    cos_sin_cache: self.cos_sin_cache.as_ptr(),
+                    positions: positions.as_typed_ptr::<i32>(),
+                    slot_mapping: slot_mapping.as_typed_ptr::<i32>(),
+                    num_layers: self.num_layers as i32,
+                    num_tokens,
+                    num_kv_heads: self.local_kv_heads,
+                    rms_eps: self.host.rms_eps,
+                },
+                stream,
+            )?;
+        }
+        Ok(())
+    }
+
     /// Populates DFlash2's context KV caches across all draft layers from caller-owned
     /// `scratch.d_aux_taps` using private projection buffers (`scratch`). Safe for concurrent
     /// Main Path and Prefill Lane execution on disjoint `slot_mapping` slots.
@@ -50,8 +111,33 @@ impl DFlash2Shared {
         d_workspace: &DeviceBuffer,
         stream: OnecatStream,
     ) -> Result<()> {
+        self.populate(
+            sess,
+            scratch,
+            0..num_tokens.max(0) as usize,
+            positions_ptr,
+            slot_mapping_ptr,
+            d_workspace,
+            None,
+            stream,
+        )
+    }
+
+    /// Fills the drafter's memory from `rows` of the pass; the pointers are those of its first row.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn populate(
+        &self,
+        sess: &Session,
+        scratch: &DFlash2CtxScratchRef<'_>,
+        rows: Range<usize>,
+        positions_ptr: DevicePtr,
+        slot_mapping_ptr: DevicePtr,
+        d_workspace: &DeviceBuffer,
+        column_group: Option<&onecat_ops::Comm>,
+        stream: OnecatStream,
+    ) -> Result<()> {
         let num_targets = scratch.d_aux_taps.len();
-        if num_tokens <= 0 || num_targets == 0 {
+        if rows.is_empty() || num_targets == 0 {
             return Ok(());
         }
         if num_targets != self.target_layer_ids.len() {
@@ -66,10 +152,10 @@ impl DFlash2Shared {
         let ws_ptr = DeviceMutPtr::from_buf(d_workspace);
         let ws_bytes = d_workspace.len();
         let has_scales = self.host.kv_codec.has_scales();
-        let total = num_tokens as usize;
+        let total = rows.end;
         let chunk_cap = scratch.ctx_chunk_cap.max(1);
 
-        let mut tok_off = 0usize;
+        let mut tok_off = rows.start;
         while tok_off < total {
             let rem = total - tok_off;
             // Balance the penultimate sub-chunk when a tiny tail (`< 65` tokens) would remain so
@@ -124,23 +210,27 @@ impl DFlash2Shared {
             }
 
             // 2. Project `fc` [H, N * H] + BF16-RNE RMSNorm(`hidden_norm`) -> `d_ctx_hidden`.
-            let m8_fc = if scratch.allow_global_bss {
-                self.m8_fc.as_ref()
+            if let Some(group) = column_group {
+                self.gather_columns(group, scratch, cur_toks_i32, d_workspace, stream)?;
             } else {
-                None
-            };
-            linear_forward_m8_or_fast(
-                &self.fc,
-                m8_fc,
-                sess,
-                DevicePtr::from_buf(scratch.d_aux_cat),
-                DeviceMutPtr::from_buf(scratch.d_ctx_hidden),
-                cur_toks_i32,
-                1.0,
-                ws_ptr,
-                ws_bytes,
-                stream,
-            )?;
+                let m8_fc = if scratch.allow_global_bss {
+                    self.m8_fc.as_ref()
+                } else {
+                    None
+                };
+                linear_forward_m8_or_fast(
+                    &self.fc,
+                    m8_fc,
+                    sess,
+                    DevicePtr::from_buf(scratch.d_aux_cat),
+                    DeviceMutPtr::from_buf(scratch.d_ctx_hidden),
+                    cur_toks_i32,
+                    1.0,
+                    ws_ptr,
+                    ws_bytes,
+                    stream,
+                )?;
+            }
             ops_spec::spec_rmsnorm_f32_res(
                 &OnecatSpecRmsNormResDesc {
                     x: scratch.d_ctx_hidden.as_ptr(),
@@ -157,7 +247,8 @@ impl DFlash2Shared {
             )?;
 
             // 3. Fast 2-launch fused all-layer context KV path for FP16 batches (`cur_toks <= 128`).
-            if self.kv_codec == OnecatKvCodec::ONECAT_KV_FP16
+            if column_group.is_none()
+                && self.kv_codec == OnecatKvCodec::ONECAT_KV_FP16
                 && cur_toks_i32 <= 128
                 && dflash2_allow_qpn8_ctx_gemm(scratch.allow_global_bss, cur_toks_i32)
                 && cur_toks <= self.max_df_toks
@@ -186,70 +277,26 @@ impl DFlash2Shared {
                     stream,
                 )?;
 
-                if self.num_layers <= 16 {
-                    let mut k_norm_ptrs = [DevicePtr::null(); 16];
-                    let mut k_cache_ptrs = [DeviceMutPtr::null(); 16];
-                    let mut v_cache_ptrs = [DeviceMutPtr::null(); 16];
-                    for d in 0..self.num_layers {
-                        k_norm_ptrs[d] = self.layers[d].k_norm_w;
-                        k_cache_ptrs[d] = DeviceMutPtr::from_buf(&self.k_caches[d]);
-                        v_cache_ptrs[d] = DeviceMutPtr::from_buf(&self.v_caches[d]);
-                    }
-                    ops_attn::spec_ctx_kv_norm_rope_write(
-                        &OnecatSpecCtxKvWriteDesc {
-                            ctx_kv_all: d_ctx_kv_all.as_ptr(),
-                            k_norm_ptrs: DevicePtr::slice_as_raw_ptrs(
-                                &k_norm_ptrs[..self.num_layers],
-                            ),
-                            k_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(
-                                &k_cache_ptrs[..self.num_layers],
-                            ),
-                            v_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(
-                                &v_cache_ptrs[..self.num_layers],
-                            ),
-                            cos_sin_cache: self.cos_sin_cache.as_ptr(),
-                            positions: pos_chunk_ptr.as_typed_ptr::<i32>(),
-                            slot_mapping: slot_chunk_ptr.as_typed_ptr::<i32>(),
-                            num_layers: self.num_layers as i32,
-                            num_tokens: cur_toks_i32,
-                            num_kv_heads: self.local_kv_heads,
-                            rms_eps: self.host.rms_eps,
-                        },
-                        stream,
-                    )?;
-                } else {
-                    let k_norm_ptrs: Vec<DevicePtr> =
-                        self.layers.iter().map(|l| l.k_norm_w).collect();
-                    let k_cache_ptrs: Vec<DeviceMutPtr> =
-                        self.k_caches.iter().map(DeviceMutPtr::from_buf).collect();
-                    let v_cache_ptrs: Vec<DeviceMutPtr> =
-                        self.v_caches.iter().map(DeviceMutPtr::from_buf).collect();
-                    ops_attn::spec_ctx_kv_norm_rope_write(
-                        &OnecatSpecCtxKvWriteDesc {
-                            ctx_kv_all: d_ctx_kv_all.as_ptr(),
-                            k_norm_ptrs: DevicePtr::slice_as_raw_ptrs(&k_norm_ptrs),
-                            k_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(&k_cache_ptrs),
-                            v_cache_ptrs: DeviceMutPtr::slice_as_raw_ptrs(&v_cache_ptrs),
-                            cos_sin_cache: self.cos_sin_cache.as_ptr(),
-                            positions: pos_chunk_ptr.as_typed_ptr::<i32>(),
-                            slot_mapping: slot_chunk_ptr.as_typed_ptr::<i32>(),
-                            num_layers: self.num_layers as i32,
-                            num_tokens: cur_toks_i32,
-                            num_kv_heads: self.local_kv_heads,
-                            rms_eps: self.host.rms_eps,
-                        },
-                        stream,
-                    )?;
-                }
+                self.write_ctx_kv(
+                    DevicePtr::from_buf(d_ctx_kv_all),
+                    pos_chunk_ptr,
+                    slot_chunk_ptr,
+                    cur_toks_i32,
+                    stream,
+                )?;
                 tok_off += cur_toks;
                 continue;
             }
 
             // 4. General per-layer context KV path supporting FP16, FP8_E4M3, and INT8_PER_TOKEN_HEAD
             //    for arbitrary `cur_toks` (including long prefill chunks!).
+            let joined_stride = column_group
+                .map(|_| self.project_context(scratch, cur_toks_i32, stream))
+                .transpose()?;
             for (d, l) in self.layers.iter().enumerate() {
-                let mut kv_fused = false;
-                if dflash2_allow_qpn8_ctx_gemm(scratch.allow_global_bss, cur_toks_i32)
+                let mut kv_fused = joined_stride.is_some();
+                if !kv_fused
+                    && dflash2_allow_qpn8_ctx_gemm(scratch.allow_global_bss, cur_toks_i32)
                     && let Some(ref pw) = l.m8_kv_ctx
                     && (cur_toks_i32 <= 40 || (cur_toks_i32 <= 128 && pw.n >= 4096))
                 {
@@ -394,10 +441,20 @@ impl DFlash2Shared {
                     (ptr::null_mut(), ptr::null_mut())
                 };
 
+                let (k, v) = if let Some(stride) = joined_stride {
+                    (
+                        DeviceMutPtr::from_buf_offset(scratch.d_aux_cat, 2 * d * stride)
+                            .as_mut_ptr(),
+                        DevicePtr::from_buf_offset(scratch.d_aux_cat, (2 * d + 1) * stride)
+                            .as_ptr(),
+                    )
+                } else {
+                    (scratch.d_draft_k.as_mut_ptr(), scratch.d_draft_v.as_ptr())
+                };
                 let qk_desc = OnecatQkNormRopeKvDesc {
                     q: ptr::null_mut(),
-                    k: scratch.d_draft_k.as_mut_ptr(),
-                    v: scratch.d_draft_v.as_ptr(),
+                    k,
+                    v,
                     q_norm_w: ptr::null(),
                     k_norm_w: l.k_norm_w.as_ptr(),
                     cos_sin_cache: self.cos_sin_cache.as_ptr(),

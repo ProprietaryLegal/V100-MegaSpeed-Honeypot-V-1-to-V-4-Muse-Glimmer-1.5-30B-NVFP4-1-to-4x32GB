@@ -6,6 +6,8 @@
 
 mod adaptive_spec;
 mod batch;
+mod chat_copy;
+pub use chat_copy::ChatCopy;
 mod commit;
 mod decode_snapshot;
 mod detokenizer;
@@ -21,6 +23,8 @@ mod preempt;
 pub(crate) mod prefix;
 mod prefix_boundaries;
 mod prompt_keys;
+mod relay_passes;
+pub use relay_passes::RelayPasses;
 mod spec_cost;
 mod tail_snapshot;
 mod vision_prefix;
@@ -131,6 +135,7 @@ pub(super) struct ActiveSequence {
     pub(super) mtp_ready: bool,
     pub(super) generated_tokens: Vec<i32>,
     pub(super) all_tokens: Vec<i32>,
+    chat_copy: Option<Box<ChatCopy>>,
     /// Incrementally maintained unique token counts (`0` = prompt-only, `>0` = generated count),
     /// populated ONLY when `req.sampling.has_penalties_or_bias()` is true (O(1) update per token).
     pub(super) penalty_counts: HashMap<i32, i32>,
@@ -232,6 +237,9 @@ pub struct ScheduledMtpRound {
     pub token_masks: Vec<Option<(Arc<dyn TokenMaskProvider>, String)>>,
     pub seeds: Vec<u64>,
     pub all_pure_greedy: bool,
+    /// Earlier text of the chat stands in for the drafter in every row: it does not run, so nothing is learned
+    /// from this round about its price.
+    pub drafter_rests: bool,
     /// Logical GDN slots released by finished/cancelled/preempted sequences since the previous step.
     pub released_gdn_slots: Vec<i32>,
     /// `(src_active, dst_prefix, token_count)` window tails saved before those slots are released.
@@ -306,6 +314,8 @@ pub struct ContinuousScheduler {
     pub(super) max_concurrency: usize,
     pub(super) prefill_chunk: usize,
     short_prompt_chunking: Option<ShortPromptChunking>,
+    /// Several boards read long prompts in relay.
+    relay_passes: Option<RelayPasses>,
     pub(super) max_context: usize,
     pub(super) allow_prefix_reuse: bool,
     pub(super) disable_local_prefill_prefix_reuse: bool,
@@ -318,6 +328,11 @@ pub struct ContinuousScheduler {
     pub(super) uses_physical_kv_positions: bool,
     pub(super) supports_dynamic_k: bool,
     pub(super) uses_ngram_prefix_seed: bool,
+    copy_drafts: bool,
+    /// Copied drafts a chat that is alone may have in a round, beyond the drafter's; 0: none.
+    wide_copies: usize,
+    /// The model chooses from the drafter's scores how many drafts are checked, for a chat that is alone.
+    chosen_width: bool,
     /// Native shifted-MTP KV is part of each hybrid checkpoint's physical block payload.
     pub(super) mtp_prefix_next: bool,
     pub(super) eos_token_ids: Vec<i32>,
@@ -390,6 +405,7 @@ impl ContinuousScheduler {
             max_concurrency: max_conc,
             prefill_chunk: prefill_chunk.max(1),
             short_prompt_chunking: None,
+            relay_passes: None,
             max_context,
             allow_prefix_reuse,
             disable_local_prefill_prefix_reuse: false,
@@ -402,6 +418,9 @@ impl ContinuousScheduler {
             uses_physical_kv_positions: false,
             supports_dynamic_k: true,
             uses_ngram_prefix_seed: false,
+            copy_drafts: false,
+            wide_copies: 0,
+            chosen_width: false,
             mtp_prefix_next: false,
             eos_token_ids,
             vocab_size: i32::MAX as usize,
@@ -490,6 +509,21 @@ impl ContinuousScheduler {
         self
     }
 
+    /// Cuts long prompts into passes for the boards that read them in relay.
+    pub(crate) fn with_relay_passes(mut self, passes: RelayPasses) -> Self {
+        self.relay_passes = Some(passes);
+        self
+    }
+
+    /// The rule for the passes of `seq` if several boards read its prompt.
+    pub(super) fn relay_passes_of(&self, seq: &ActiveSequence) -> Option<RelayPasses> {
+        self.relay_passes.filter(|passes| {
+            passes.takes(seq.initial_uncached_tokens)
+                && seq.req.vision_images.is_empty()
+                && seq.req.lora_adapter.is_none()
+        })
+    }
+
     /// Largest prefill chunk a prompt of `prompt_len` tokens may use in one step.
     pub(super) fn prefill_chunk_limit(&self, prompt_len: usize) -> usize {
         self.short_prompt_chunking
@@ -501,6 +535,26 @@ impl ContinuousScheduler {
     /// Enables or disables Adaptive Speculative Decoding (`plan.spec_dynamic`).
     pub fn with_spec_dynamic(mut self, enabled: bool) -> Self {
         self.adaptive_spec.set_enabled(enabled);
+        self
+    }
+
+    /// Allow the coordinator to propose earlier continuations for verified rounds.
+    pub(crate) fn with_copy_drafts(mut self, enabled: bool) -> Self {
+        self.copy_drafts = enabled;
+        self
+    }
+
+    /// Let the model choose from the drafter's scores how many drafts are checked, for a chat that is alone.
+    #[must_use]
+    pub(crate) fn with_chosen_width(mut self, on: bool) -> Self {
+        self.chosen_width = on;
+        self
+    }
+
+    /// Rounds of `k` copied drafts for a chat that is alone and repeats earlier text.
+    #[must_use]
+    pub(crate) fn with_wide_copies(mut self, k: usize) -> Self {
+        self.wide_copies = k;
         self
     }
 
@@ -675,6 +729,24 @@ impl ContinuousScheduler {
             .map_or_else(L2StateMetrics::default, L2StateCache::metrics)
     }
 
+    /// Frees slots for the states that the next steps will save, once this step has all of its own.
+    /// The states in them go to the host beside the pass. Without that every new state would find
+    /// all slots taken, and its pass would wait for the copy of another one.
+    pub(super) fn make_state_room_ahead(&mut self) {
+        if self.l2_state_cache.is_none() {
+            return;
+        }
+        self.sync_state_unit_evictions(true);
+        let own = self.pending_state_l2_demotes.len();
+        if let Some(ref mut hc) = self.hybrid_cache {
+            hc.make_room_ahead(state_slots_ahead(hc.gdn_slot_capacity()));
+        }
+        self.sync_state_unit_evictions(true);
+        for op in &mut self.pending_state_l2_demotes[own..] {
+            op.ahead = true;
+        }
+    }
+
     pub fn take_state_l2_ops(&mut self) -> (Vec<StateL2DemoteOp>, Vec<StateL2PromoteOp>) {
         (
             std::mem::take(&mut self.pending_state_l2_demotes),
@@ -689,7 +761,12 @@ impl ContinuousScheduler {
     ) {
         if !demotes.is_empty() {
             let mut r = Vec::with_capacity(demotes.len() + self.pending_state_l2_demotes.len());
-            r.extend_from_slice(demotes);
+            // The step that takes them now may be the one that writes to their slots.
+            r.extend(
+                demotes
+                    .iter()
+                    .map(|&op| StateL2DemoteOp { ahead: false, ..op }),
+            );
             r.append(&mut self.pending_state_l2_demotes);
             self.pending_state_l2_demotes = r;
         }
@@ -1201,6 +1278,11 @@ impl ContinuousScheduler {
                 req.prompt_tokens.len().saturating_sub(plan.cached_tokens);
             let restored_prefix_hash = plan.pending_gdn_restore.map(|(_, h)| h);
             self.running.push(ActiveSequence {
+                chat_copy: self.chat_index(
+                    &req,
+                    preempted_generated_tokens.len(),
+                    plan.cached_tokens,
+                ),
                 req,
                 gdn_slot,
                 mtp_slot,
@@ -1326,6 +1408,16 @@ impl ContinuousScheduler {
         }
         self.make_decode_space()?;
         self.next_decode()
+    }
+}
+
+/// Slots for saved states that are kept free, of `capacity`: a pass saves one for every prompt that
+/// it ends, and few pools are so small that they could not spare any.
+fn state_slots_ahead(capacity: usize) -> usize {
+    if capacity < 16 {
+        0
+    } else {
+        (capacity / 8).clamp(2, 8)
     }
 }
 

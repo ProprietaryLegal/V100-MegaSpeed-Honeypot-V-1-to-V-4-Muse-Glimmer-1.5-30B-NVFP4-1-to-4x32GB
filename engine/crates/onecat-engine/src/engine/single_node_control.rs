@@ -29,6 +29,8 @@ pub(super) enum PendingAck {
     StandardTail,
     MtpRoundTail,
     MtpSyncAll,
+    /// A prompt pass that all boards share and that nobody waited for (`relay.rs`).
+    RelayedPass,
 }
 
 pub(super) fn requeue_unexecuted_step_ops(
@@ -93,12 +95,13 @@ pub(super) fn drain_pending_acks(
             PendingAck::StandardTail => (1, "Standard step"),
             PendingAck::MtpRoundTail => (1, "MtpRound"),
             PendingAck::MtpSyncAll => (0, "MtpSync"),
+            PendingAck::RelayedPass => (0, "relayed pass"),
         };
         let mut failed = false;
         for (rank, rx) in worker_done_rxs.iter().enumerate().skip(skip) {
             let ok = match rx.recv() {
                 Ok(Ok(ref r)) => match ack {
-                    PendingAck::StandardTail => {
+                    PendingAck::StandardTail | PendingAck::RelayedPass => {
                         matches!(r, WorkerResult::Tokens { .. } | WorkerResult::Aborted)
                     }
                     PendingAck::MtpRoundTail => matches!(r, WorkerResult::MtpRound { .. }),
@@ -122,6 +125,20 @@ pub(super) fn drain_pending_acks(
         }
     }
     true
+}
+
+/// Collects the answers in front of the first relayed pass, and leaves the relayed ones under way.
+pub(super) fn drain_acks_ahead_of_relay(
+    worker_done_rxs: &[std_mpsc::Receiver<Result<WorkerResult>>],
+    pending_acks: &mut VecDeque<PendingAck>,
+) -> bool {
+    let relayed = |ack: &PendingAck| *ack == PendingAck::RelayedPass;
+    let first = pending_acks
+        .iter()
+        .position(relayed)
+        .unwrap_or(pending_acks.len());
+    let mut others: VecDeque<PendingAck> = pending_acks.drain(..first).collect();
+    drain_pending_acks(worker_done_rxs, &mut others)
 }
 
 const BYTES_PER_MIB: f64 = 1024.0 * 1024.0;
@@ -387,6 +404,8 @@ pub(super) fn apply_wake_reports(
     let gdn_host_bps = min_of(|r| r.gdn_host_bytes_per_slot);
     let l2_state_slots = min_of(|r| r.l2_state_slots);
     let captured_spec_ks = intersect_captured_spec_ks(reports, active_mtp);
+    let wide_copies = min_of(|r| r.wide_copy_steps);
+    let chooses_width = !reports.is_empty() && reports.iter().all(|r| r.chooses_width);
     let uses_ngram = r0.accel.as_ref().map_or(sched_cfg.uses_ngram_drafter, |a| {
         a.spec.policy == SpecAccelPolicy::NgramLookup && a.spec.active
     });
@@ -428,7 +447,9 @@ pub(super) fn apply_wake_reports(
                 .uses_shifted_mtp_prefix(r0.accel.as_ref()),
         )
         .with_decode_frontier_checkpoints(decode_frontier)
-        .with_captured_spec_ks(captured_spec_ks);
+        .with_captured_spec_ks(captured_spec_ks)
+        .with_wide_copies(wide_copies)
+        .with_chosen_width(chooses_width);
 }
 
 /// Runs real GPU last-layer hidden-state extraction for one batched `ControlCmd::Embed` using
@@ -470,6 +491,7 @@ pub(super) fn execute_embed_request(
                 let chunk_len = end - start;
                 let step = Arc::new(StepInput {
                     lora_adapter_ids: Vec::new(),
+                    writes_from: Vec::new(),
                     num_tokens: chunk_len as i32,
                     num_seqs: 1,
                     token_ids: tokens[start..end].to_vec(),

@@ -15,6 +15,7 @@ mod pp_loop;
 mod prefix_state_reuse_tests;
 mod rank_worker;
 mod rank_worker_init;
+mod relay;
 pub(crate) mod sampler;
 mod submit;
 pub use lora::LoraAdapter;
@@ -36,7 +37,7 @@ use onecat_ops::{
     Comm, Session, SmPartition, probe_all_devices, query_backend_info, verify_abi_version,
 };
 use onecat_plan::{
-    BackendCapabilities, EngineConfig, ModelConfig, PdRole, SM70ExecutionPlan,
+    BackendCapabilities, EngineConfig, ModelConfig, ModelFamily, PdRole, SM70ExecutionPlan,
     SchedulerPolicyConfig, SpecAccelPolicy,
 };
 use tokio::sync::mpsc as tokio_mpsc;
@@ -54,7 +55,8 @@ use crate::tokenizer::OnecatTokenizer;
 use self::host_kv_slab::SharedHostKvRegistry;
 use self::pd_api::intersect_captured_spec_ks;
 use self::rank_worker::rank_worker_main;
-use self::single_node::coordinator_loop;
+use self::relay::{RelayCrew, RelayPlan, open_sessions, passes_as};
+use self::single_node::coordinator_loop_over_boards;
 use self::teardown_watchdog::{StartingRanks, shutdown_engine};
 pub use self::telemetry::{
     RadixDigestInfo, ResidentKvSummary, SpecGpuTimingSample, SpecGpuTimingSummary, SpecRoundSample,
@@ -181,32 +183,14 @@ impl OnecatEngine {
             return pd_api::start_pp_engine(config, model_cfg, plan, tokenizer, eos_token_ids);
         }
 
+        let relay_plan = RelayPlan::from_env(&model_cfg, &plan, hw_infos.len())?;
+        if let Some(relay) = &relay_plan {
+            plan.relay_legs.clone_from(&relay.legs);
+        }
         let devices = plan.devices.clone();
         let world_size = devices.len();
         onecat_weights::WeightArena::validate_pack(&config.pack_dir, world_size, 1, 0)?;
-        let mut sessions: Vec<Session> = if world_size > 1 {
-            let results: Vec<Result<Session>> = thread::scope(|s| {
-                let handles: Vec<_> = devices
-                    .iter()
-                    .copied()
-                    .map(|dev_id| s.spawn(move || Ok(Session::new(dev_id)?)))
-                    .collect();
-                handles
-                    .into_iter()
-                    .map(|h| {
-                        h.join().unwrap_or_else(|_| {
-                            Err(anyhow::anyhow!("Session::new thread panicked"))
-                        })
-                    })
-                    .collect()
-            });
-            results.into_iter().collect::<Result<Vec<_>>>()?
-        } else {
-            devices
-                .iter()
-                .map(|&dev_id| Ok(Session::new(dev_id)?))
-                .collect::<Result<Vec<_>>>()?
-        };
+        let mut sessions: Vec<Session> = open_sessions(&devices)?;
 
         let mut comms: Vec<Option<Comm>> = if world_size > 1 {
             Comm::create_local_p2p(&sessions)?
@@ -326,6 +310,8 @@ impl OnecatEngine {
             Vec::new()
         };
         let captured_spec_ks = intersect_captured_spec_ks(&reports, active_mtp_steps);
+        let wide_copies = reports.iter().map(|r| r.wide_copy_steps).min().unwrap_or(0);
+        let chooses_width = !reports.is_empty() && reports.iter().all(|r| r.chooses_width);
         let (limiting_rank, usable_kv_blocks) = reports
             .iter()
             .min_by_key(|r| r.usable_kv_blocks)
@@ -371,6 +357,14 @@ impl OnecatEngine {
                 warn!(%reason, "Skipping Prefill Lane");
             }
         }
+        let relay = relay_plan
+            .map(|relay| {
+                // Block numbers up to the one that pads graphs, which no chat gets.
+                let kv_blocks = usable_kv_blocks + 1;
+                let home = (starting.txs.as_slice(), worker_done_rxs.as_slice());
+                RelayCrew::start(relay, &config, &model_cfg, &plan, kv_blocks, home)
+            })
+            .transpose()?;
         let startup = build_single_node_startup(
             &reports,
             &plan,
@@ -399,6 +393,20 @@ impl OnecatEngine {
         let has_recurrent_prefix_state = model_cfg.has_recurrent_prefix_state();
         let uses_ngram_drafter =
             plan.accel.spec.policy == SpecAccelPolicy::NgramLookup && plan.accel.spec.active;
+        let copy_drafts = onecat_plan::mg_switch("ONECAT_MG_COPY")?;
+        if copy_drafts {
+            anyhow::ensure!(
+                model_cfg.family == ModelFamily::MuseGlimmer && configured_mtp_steps > 0,
+                "ONECAT_MG_COPY needs Muse Glimmer with its drafter"
+            );
+            info!(
+                "ONECAT_MG_COPY=1: earlier text of a chat stands in for the drafter where the chat repeats it"
+            );
+        }
+        anyhow::ensure!(
+            copy_drafts || !onecat_plan::mg_switch("ONECAT_MG_WIDECOPY")?,
+            "ONECAT_MG_WIDECOPY needs ONECAT_MG_COPY"
+        );
         let sched_cfg = SchedulerRebuildConfig {
             block_size: plan.block_size,
             max_concurrency: plan.max_concurrency,
@@ -415,6 +423,7 @@ impl OnecatEngine {
             // on the wake path via `min(worker_reported, configured_mtp_steps)`.
             configured_mtp_steps,
             uses_ngram_drafter,
+            copy_drafts,
             tp_size: world_size,
             dcp_size: plan.dcp_size,
             eos_token_ids: eos_token_ids.clone(),
@@ -445,9 +454,18 @@ impl OnecatEngine {
             .with_l2_state_cache(l2_state_slots)
             .with_mtp_prefix_next(model_cfg.family.uses_shifted_mtp_prefix(Some(&plan.accel)))
             .with_decode_frontier_checkpoints(decode_frontier)
-            .with_captured_spec_ks(captured_spec_ks);
+            .with_captured_spec_ks(captured_spec_ks)
+            .with_wide_copies(wide_copies)
+            .with_chosen_width(chooses_width);
         if let Some(max_rows) = split_saves_override {
             scheduler = scheduler.with_split_saves(max_rows);
+        }
+        let relay_passes = match &relay {
+            Some(relay) => Some(relay.passes()),
+            None => passes_as()?,
+        };
+        if let Some(passes) = relay_passes {
+            scheduler = scheduler.with_relay_passes(passes);
         }
 
         let coord_shared = Arc::clone(&shared);
@@ -459,7 +477,7 @@ impl OnecatEngine {
         let coordinator = thread::Builder::new()
             .name("onecat-scheduler".to_string())
             .spawn(move || {
-                coordinator_loop(
+                coordinator_loop_over_boards(
                     scheduler,
                     sched_cfg,
                     coord_shared,
@@ -471,6 +489,7 @@ impl OnecatEngine {
                     active_mtp_steps,
                     graph_max_kv_len,
                     lane_pool,
+                    relay,
                 );
             })
             .context("failed to spawn scheduler coordinator thread")?;
@@ -700,6 +719,9 @@ impl OnecatEngine {
         }
         if self.config.pp_size > 1 {
             bail!("sleep/wake is only supported in single-node TP mode (pp_size == 1)");
+        }
+        if relay::is_on()? {
+            bail!("a server that reads over several boards does not sleep");
         }
         if !self.is_alive() {
             bail!("engine is unavailable");

@@ -149,6 +149,7 @@ impl PpCoordinator {
         PpStepWire {
             input: StepInput {
                 lora_adapter_ids: Vec::new(),
+                writes_from: Vec::new(),
                 token_ids,
                 positions,
                 slot_mapping: Vec::new(),
@@ -575,6 +576,7 @@ impl PpCoordinator {
         Ok(PpStepWire {
             input: StepInput {
                 lora_adapter_ids: Vec::new(),
+                writes_from: Vec::new(),
                 token_ids,
                 positions,
                 slot_mapping: Vec::new(),

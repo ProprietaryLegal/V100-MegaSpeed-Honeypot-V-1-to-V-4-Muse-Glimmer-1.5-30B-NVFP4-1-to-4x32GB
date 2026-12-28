@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-// Modified by 1CatAI. Incorporated vLLM portions retain Apache-2.0. See NOTICE.
+// Modified by 1CatAI, and by PLI Labs in 2026. Incorporated vLLM portions retain Apache-2.0. See NOTICE.
 // 1Cat-vLLM 2.0.0 — Internal shared NVLink P2P structs, PTX helpers & launchers (SM70).
 // SILICON HYGIENE: Zero local-memory spill (lmem == 0), <= 64 regs, 100% AOT sm_70.
 #pragma once
@@ -264,6 +264,29 @@ struct CopyPath {
   }
 };
 
+// Rows on their way between the ranks by the copy engines (nvlink_row_copies.cu).
+struct RowCopies {
+  static constexpr int32_t kSlots = 4;  // exchanges in flight
+  struct Piece {
+    const void* src;
+    void* dst;
+    size_t bytes;
+  };
+  struct Rank {
+    cudaStream_t to[kMaxP2PRanks] = {};  // the copies to each peer
+    cudaStream_t release = nullptr;      // nothing but the words of an abort
+    cudaEvent_t ready = nullptr;         // the rows of the last call are written
+    cudaEvent_t sent[kSlots][kMaxP2PRanks] = {};
+    uint32_t* flags = nullptr;  // [kSlots][kMaxP2PRanks], written by the peers
+    uint32_t gen[kSlots] = {};  // exchanges begun in the slot
+  };
+  Rank rank[kMaxP2PRanks];
+
+  // Frees what rank `r` created; the caller has made its device current.
+  void release_rank(int32_t r);
+  void abort(const int32_t* device_ids, int32_t world_size);
+};
+
 struct P2PGroup {
   int32_t world_size = 0;
   bool all_p2p = false;
@@ -317,6 +340,9 @@ struct P2PGroup {
 
   // Copy-engine all-reduce of a host-mapped group; empty until a rank switches it on.
   CopyPath copy_path;
+
+  // Rows of long prompts; empty until onecat_comm_rows_prepare.
+  RowCopies row_copies;
 
   // AllGather & Direct-P2P pointer exchange coordination + graph-safe cache.
   struct P2pPtrPairCache {
@@ -387,6 +413,7 @@ struct P2PGroup {
       if (dev_tables[r]) (void)cudaFree(dev_tables[r]);
       if (fallback_stage[r]) (void)cudaFree(fallback_stage[r]);
       copy_path.release_rank(r);
+      row_copies.release_rank(r);
       for (int32_t p = 0; p < world_size; ++p) {
         if (mailboxes[r][p].ready_ev) {
           (void)cudaEventDestroy(mailboxes[r][p].ready_ev);
@@ -921,11 +948,13 @@ static __device__ __forceinline__ void p2p_load_reduce_fp32_v4(
 // exact_row_reduce.cu): W-1 threads push release flags over NVLink in parallel
 // and poll LOCAL flags (zero remote NVLink polling traffic, zero 512-thread
 // __threadfence_system()). Requires blockDim.x >= world_size (<= 8).
+// The release covers what every thread of the block wrote: __syncthreads puts
+// those writes before it in causality order, which is transitive (PTX ISA,
+// memory consistency model). A fence of each thread costs 4 to 8 us here.
 template <int WORLD_SIZE>
 static __device__ __forceinline__ void p2p_block_barrier(
     const P2PDevTable* tbl, uint32_t* const* flags_slot, int self,
     int world_size, uint32_t gen) {
-  __threadfence_system();
   __syncthreads();
   const int W = (WORLD_SIZE > 0) ? WORLD_SIZE : world_size;
   const int p = static_cast<int>(threadIdx.x);
@@ -1148,6 +1177,7 @@ void preload_comm_fused_norm_module(int world_size);
 void preload_comm_direct_push_module(int world_size);
 void preload_comm_sandwich_norm_module(int world_size);
 void preload_comm_prefill_sandwich_module(int world_size);
+void preload_comm_row_copies_module(int world_size);
 void preload_comm_bridge8_module();
 
 // Dual-island 8-GPU NVLink bridge collectives (implemented in nvlink_bridge8.cu).

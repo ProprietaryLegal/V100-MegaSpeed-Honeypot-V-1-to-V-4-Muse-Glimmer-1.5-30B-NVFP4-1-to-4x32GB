@@ -4,6 +4,7 @@
 // Mistral 5 Wide-Residual / Clamped-ReLU^2 / Sigmoid-Bias Top-K & Spec Selector.
 // STRICT HYGIENE: Zero Torch / Python / getenv. Zero SM70 deps. lmem == 0B.
 
+#include "onecat/ops_gemm.h"
 #include "onecat/ops_moe.h"
 #include "onecat/ops_norm_quant.h"
 
@@ -628,6 +629,22 @@ __global__ __launch_bounds__(256, 4) void spec_selector_score_walk_sm86_kernel(
 // ============================================================================
 // Public C ABI Exports
 // ============================================================================
+
+// These writing-round specializations currently require the Volta backend.
+extern "C" OnecatStatus onecat_nvfp4_column_gather(
+    OnecatComm, const OnecatNvfp4Qpn2ExDesc*, OnecatStream) {
+  return ONECAT_ERR_UNSUPPORTED;
+}
+
+extern "C" OnecatStatus onecat_nvfp4_project_many(
+    const OnecatNvfp4Qpn2ExDesc*, int32_t, OnecatStream) {
+  return ONECAT_ERR_UNSUPPORTED;
+}
+
+extern "C" OnecatStatus onecat_spec_draft_norm(
+    const OnecatSpecRmsNormResDesc*, OnecatStream) {
+  return ONECAT_ERR_UNSUPPORTED;
+}
 
 extern "C" OnecatStatus onecat_spec_conv_prepare_pack(
     const void* weight, void* dst_packed, int32_t num_groups,

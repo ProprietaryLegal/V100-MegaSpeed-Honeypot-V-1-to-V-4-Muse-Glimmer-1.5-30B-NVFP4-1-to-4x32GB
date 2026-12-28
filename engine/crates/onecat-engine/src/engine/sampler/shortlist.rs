@@ -8,7 +8,9 @@ use std::ops::Range;
 use anyhow::{Result, bail};
 use onecat_ops::comm as ops_comm;
 use onecat_ops::spec::{self as ops_spec, OnecatLocalTopkDesc};
-use onecat_ops::{Comm, DeviceMutPtr, DevicePtr, OnecatDtype, OnecatStream, stream_sync};
+use onecat_ops::{
+    Comm, DeviceBuffer, DeviceMutPtr, DevicePtr, OnecatDtype, OnecatStream, stream_sync,
+};
 
 use super::{SPARSE_TOPK_K, SPARSE_TOPK_PACK_STRIDE, SamplerBuffers};
 use crate::request::SamplingParams;
@@ -223,22 +225,23 @@ fn uncovered_rows(
     runs
 }
 
+/// Puts the shortlist of every row on the stream: each card's best, then all cards' to everybody.
+/// `None` on every rank alike: some row needs the full vocabulary.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn try_gather_shortlist(
+pub(super) fn launch_shortlist<'a>(
     rank: usize,
     world_size: usize,
     comm: Option<&Comm>,
     logits_ptr: *const c_void,
     sharded: bool,
-    sb: &SamplerBuffers,
+    sb: &'a SamplerBuffers,
     sampling: &[SamplingParams],
     num_rows: i32,
     rows_per_seq: i32,
     local_vocab: i32,
     vocab_offset: i32,
-    force_host_copy_r0: bool,
     stream: OnecatStream,
-) -> Result<Option<GatheredShortlist>> {
+) -> Result<Option<&'a DeviceBuffer>> {
     if rows_per_seq <= 0
         || sampling.len().checked_mul(rows_per_seq as usize) != Some(num_rows as usize)
     {
@@ -299,31 +302,102 @@ pub(super) fn try_gather_shortlist(
     } else {
         &sb.d_local_packed
     };
-    // All sharded ranks see identical gathered bytes and must make the same
-    // decision before entering any additional full-logit collectives.
+    Ok(Some(packed))
+}
+
+/// Whether the host has to see the shortlist: some row's nucleus may reach beyond it.
+pub(super) fn needs_check(sampling: &[SamplingParams]) -> bool {
+    sampling
+        .iter()
+        .any(|p| shortlist(p) == Shortlist::CheckNucleus)
+}
+
+/// Starts the copy of a launched shortlist to the host; returns its length in `f32`.
+pub(super) fn copy_shortlist_to_host(
+    packed: &DeviceBuffer,
+    ranks: usize,
+    rows: usize,
+    sb: &SamplerBuffers,
+    stream: OnecatStream,
+) -> Result<usize> {
+    let n_packed = ranks * rows * SPARSE_TOPK_PACK_STRIDE;
+    let mut h = sb
+        .h_shortlist
+        .lock()
+        .map_err(|_| anyhow::anyhow!("SamplerBuffers h_shortlist lock poisoned"))?;
+    if n_packed > h.gathered_packed.len() {
+        bail!(
+            "shortlist of {rows} rows from {ranks} ranks exceeds the host buffer of {} values",
+            h.gathered_packed.len()
+        );
+    }
+    packed.copy_to_host_slice(&mut h.gathered_packed[..n_packed], stream)?;
+    Ok(n_packed)
+}
+
+/// Rows of the copied shortlist that need the full vocabulary. All sharded ranks see identical bytes and so make
+/// the same decision before entering any additional full-logit collectives.
+pub(super) fn uncovered_on_host(
+    n_packed: usize,
+    sampling: &[SamplingParams],
+    rows_per_seq: usize,
+    sb: &SamplerBuffers,
+) -> Result<Vec<Range<usize>>> {
+    let h = sb
+        .h_shortlist
+        .lock()
+        .map_err(|_| anyhow::anyhow!("SamplerBuffers h_shortlist lock poisoned"))?;
+    Ok(uncovered_rows(
+        &h.gathered_packed[..n_packed],
+        sampling,
+        rows_per_seq,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn try_gather_shortlist(
+    rank: usize,
+    world_size: usize,
+    comm: Option<&Comm>,
+    logits_ptr: *const c_void,
+    sharded: bool,
+    sb: &SamplerBuffers,
+    sampling: &[SamplingParams],
+    num_rows: i32,
+    rows_per_seq: i32,
+    local_vocab: i32,
+    vocab_offset: i32,
+    force_host_copy_r0: bool,
+    stream: OnecatStream,
+) -> Result<Option<GatheredShortlist>> {
+    let Some(packed) = launch_shortlist(
+        rank,
+        world_size,
+        comm,
+        logits_ptr,
+        sharded,
+        sb,
+        sampling,
+        num_rows,
+        rows_per_seq,
+        local_vocab,
+        vocab_offset,
+        stream,
+    )?
+    else {
+        return Ok(None);
+    };
     let mut uncovered = Vec::new();
     let mut host_packed_len = 0usize;
-    let check_nucleus = sampling
-        .iter()
-        .any(|p| shortlist(p) == Shortlist::CheckNucleus);
+    let check_nucleus = needs_check(sampling);
     let need_host = ((sharded || rank == 0) && check_nucleus) || (rank == 0 && force_host_copy_r0);
     if need_host {
         let ranks = if sharded { world_size } else { 1 };
         let rows = num_rows as usize;
-        let n_packed = ranks * rows * SPARSE_TOPK_PACK_STRIDE;
-        let mut h = sb
-            .h_shortlist
-            .lock()
-            .map_err(|_| anyhow::anyhow!("SamplerBuffers h_shortlist lock poisoned"))?;
-        if n_packed > h.gathered_packed.len() {
-            return Ok(None);
-        }
-        let host = &mut h.gathered_packed[..n_packed];
-        packed.copy_to_host_slice(host, stream)?;
+        host_packed_len = copy_shortlist_to_host(packed, ranks, rows, sb, stream)?;
         stream_sync(stream)?;
-        host_packed_len = n_packed;
         if check_nucleus {
-            uncovered = uncovered_rows(host, sampling, rows_per_seq as usize);
+            uncovered = uncovered_on_host(host_packed_len, sampling, rows_per_seq as usize, sb)?;
             if uncovered.first() == Some(&(0..rows)) {
                 return Ok(None);
             }

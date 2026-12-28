@@ -61,6 +61,18 @@ pub fn gemm_nvfp4(sess: &Session, desc: &OnecatGemmNvfp4Desc, stream: OnecatStre
     Ok(())
 }
 
+/// `gemm_nvfp4` whose FP16 weights stay in the workspace: with `unpacked` they are there already.
+#[inline]
+pub fn gemm_nvfp4_keep(
+    sess: &Session,
+    desc: &OnecatGemmNvfp4Desc,
+    unpacked: bool,
+    stream: OnecatStream,
+) -> Result<()> {
+    check(unsafe { ffi::onecat_gemm_nvfp4_keep(sess.raw(), desc, unpacked, stream) })?;
+    Ok(())
+}
+
 #[inline]
 pub fn gemm_fp8(sess: &Session, desc: &OnecatGemmFp8Desc, stream: OnecatStream) -> Result<()> {
     check(unsafe { ffi::onecat_gemm_fp8(sess.raw(), desc, stream) })?;
@@ -457,6 +469,23 @@ pub fn dequant_nvfp4_to_fp16(
 // ============================================================================
 // Specialized SM70 FP16 / NVFP4 / INT8-QPN8 / INT4-QPN4 GEMMs & Packers
 // ============================================================================
+
+#[inline]
+pub fn nvfp4_column_gather(
+    comm: &Comm,
+    desc: &OnecatNvfp4Qpn2ExDesc,
+    stream: OnecatStream,
+) -> Result<()> {
+    check(unsafe { ffi::onecat_nvfp4_column_gather(comm.raw(), desc, stream) })?;
+    Ok(())
+}
+
+#[inline]
+pub fn nvfp4_project_many(descs: &[OnecatNvfp4Qpn2ExDesc], stream: OnecatStream) -> Result<()> {
+    let count = i32::try_from(descs.len())?;
+    check(unsafe { ffi::onecat_nvfp4_project_many(descs.as_ptr(), count, stream) })?;
+    Ok(())
+}
 
 #[inline]
 pub fn nvfp4_gemm_qpn2_ex(

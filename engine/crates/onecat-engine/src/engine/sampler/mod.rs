@@ -14,7 +14,7 @@ use onecat_ops::spec::{
     sparse_topk_packed_u32_stride,
 };
 use onecat_ops::{
-    Comm, DeviceBuffer, DeviceMutPtr, DevicePtr, OnecatSampleDesc, OnecatStream, PinnedBuf,
+    Comm, DeviceBuffer, DeviceMutPtr, DevicePtr, Event, OnecatSampleDesc, OnecatStream, PinnedBuf,
     Session, stream_sync,
 };
 
@@ -29,11 +29,10 @@ pub(crate) use self::shortlist::{Shortlist, covers_nucleus_for, shortlist_for};
 #[cfg(test)]
 mod tests;
 
-use self::spec::upload_staged_row_params;
 #[allow(unused_imports)]
-pub(in crate::engine) use self::spec::{
-    execute_sparse_spec_rejection, execute_sparse_spec_rejection_masked,
-};
+pub(crate) use self::spec::keep_tree_words;
+use self::spec::upload_staged_row_params;
+pub(in crate::engine) use self::spec::{AfterSampling, execute_sparse_spec_rejection_masked};
 pub(crate) use self::spec::{full_vocab_chunks, match_spec_samples};
 
 pub(in crate::engine) const SPARSE_TOPK_K: usize = SPARSE_TOPK_MAX_K;
@@ -141,6 +140,8 @@ pub(in crate::engine) struct SamplerBuffers {
     pub(super) h_shortlist: Mutex<ShortlistHostBufs>,
     /// Pre-allocated rank-0 pinned host staging for parameter H2D and token/logprob D2H.
     pub(super) h_rank0: Option<Mutex<Rank0HostBufs>>,
+    /// Everything the host reads of a round sampled before the drafter's sync has arrived.
+    pub(super) samples_ready: Event,
     pub(super) max_batch: usize,
     pub(super) max_rows: usize,
     bitmask_words: usize,
@@ -219,6 +220,7 @@ impl SamplerBuffers {
             d_full_spec_logits: Mutex::new(None),
             h_shortlist: Mutex::new(h_shortlist),
             h_rank0,
+            samples_ready: Event::new(sess, false)?,
             max_batch,
             max_rows,
             bitmask_words,
@@ -645,7 +647,8 @@ pub(in crate::engine) fn sample_standard_step(
     .filter(|batch| batch.uncovered.is_empty())
     {
         if rank == 0 {
-            let (d_params, offsets) = upload_staged_row_params(sb, sampling, seq_seeds, 1, stream)?;
+            let (d_params, offsets) =
+                upload_staged_row_params(sb, sampling, seq_seeds, 1, None, stream)?;
             let d_lp = sb
                 .d_out_logprobs
                 .as_ref()
@@ -706,7 +709,8 @@ pub(in crate::engine) fn sample_standard_step(
                 sb.max_rows
             );
         }
-        let (d_params, offsets) = upload_staged_row_params(sb, sampling, seq_seeds, 1, stream)?;
+        let (d_params, offsets) =
+            upload_staged_row_params(sb, sampling, seq_seeds, 1, None, stream)?;
         let d_lp = sb
             .d_out_logprobs
             .as_ref()

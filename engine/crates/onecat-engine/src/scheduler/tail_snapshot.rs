@@ -12,7 +12,13 @@
 
 use onecat_kv::{CheckpointTier, HybridStateKind};
 
-use super::{ActiveSequence, ContinuousScheduler};
+use super::{ActiveSequence, ContinuousScheduler, ScheduledStep};
+
+/// A step's prompt checkpoints, as in the two fields of [`ScheduledStep`] with these names.
+pub(super) struct PromptSaves {
+    pub(super) pending: Vec<(u64, usize, i32, u64, CheckpointTier)>,
+    pub(super) deferred: Vec<(i32, i32, i32, u64)>,
+}
 
 impl ContinuousScheduler {
     /// Turns window snapshots at the end of every answer on (needs the hybrid prefix cache).
@@ -97,6 +103,52 @@ impl ContinuousScheduler {
                 deferred.push((src, dst, t as i32, hash));
             }
         }
+    }
+
+    /// The saves of a finished step's prompt checkpoints, before its prompts move on. A checkpoint that
+    /// found every slot held when the step was planned gets one now: the states that the step restored and
+    /// the copies that it made hold theirs no longer, and its own copy runs with the next step anyway.
+    pub(super) fn prompt_saves_of(&mut self, step: &ScheduledStep) -> PromptSaves {
+        let mut saves = PromptSaves {
+            pending: step.pending_gdn_saves.clone(),
+            deferred: step.deferred_tail_saves.clone(),
+        };
+        if self.tail_snapshots && !step.input.is_pure_decode {
+            for meta in &step.seqs {
+                let Some(idx) = self.running.iter().position(|s| s.req.id == meta.seq_id) else {
+                    continue;
+                };
+                let start = self.running[idx].prompt_processed;
+                self.plan_prompt_tail_saves(
+                    idx,
+                    start,
+                    start + meta.chunk_tokens,
+                    &mut saves.pending,
+                    &mut saves.deferred,
+                );
+            }
+        }
+        saves
+    }
+
+    /// Where somebody may begin to write in this prompt (`StepInput::writes_from`), in rows counted from
+    /// `start`, for the pass `(start, end]`: behind every state that is saved from there on, and behind the
+    /// prompt. Nobody goes on from another place, since only there the memory of the sliding layers is kept.
+    /// The end of the pass is named too: a request that comes while it runs can add a state in a later pass
+    /// (`detect_shared_split_boundaries`), and who goes on from there looks back into this one.
+    pub(super) fn places_to_write_from(
+        &self,
+        seq_idx: usize,
+        start: usize,
+        end: usize,
+    ) -> Vec<i32> {
+        let seq = &self.running[seq_idx];
+        let saved = seq.checkpoint_targets.iter().copied();
+        saved
+            .chain([end, seq.req.prompt_tokens.len()])
+            .filter(|&place| place > start)
+            .map(|place| (place - start) as i32)
+            .collect()
     }
 
     /// Unpins tail-save prefix checkpoints whose GPU `save_state_tails` copy has now executed.

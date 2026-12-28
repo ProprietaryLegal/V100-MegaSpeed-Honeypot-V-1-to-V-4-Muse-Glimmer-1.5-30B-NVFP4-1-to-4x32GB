@@ -4,7 +4,8 @@
 
 use anyhow::Result;
 use onecat_sys::ffi::{
-    OnecatBoundedLmHeadDesc, OnecatLmHeadQpnDesc, OnecatNvfp4ArgmaxRemapDesc, OnecatStream,
+    OnecatBoundedLmHeadDesc, OnecatGemmNvfp4Desc, OnecatLmHeadQpnDesc, OnecatNvfp4ArgmaxRemapDesc,
+    OnecatStream,
 };
 use onecat_sys::{Session, check, ffi};
 
@@ -251,6 +252,29 @@ pub fn lm_head_int4_qpn4_topk_sm70(
     stream: OnecatStream,
 ) -> Result<()> {
     check(unsafe { ffi::onecat_lm_head_int4_qpn4_topk_sm70(desc, top_k, stream) })?;
+    Ok(())
+}
+
+#[inline]
+pub fn nvfp4_projected_pack(
+    head: &OnecatGemmNvfp4Desc,
+    dst: DeviceMutPtr,
+    bytes: usize,
+    stream: OnecatStream,
+) -> Result<()> {
+    check(unsafe { ffi::onecat_nvfp4_projected_pack(head, dst.as_mut_ptr(), bytes, stream) })?;
+    Ok(())
+}
+
+#[inline]
+pub fn nvfp4_projected_topk(
+    head: &OnecatGemmNvfp4Desc,
+    rank: &OnecatLmHeadQpnDesc,
+    count: i32,
+    exact: DevicePtr,
+    stream: OnecatStream,
+) -> Result<()> {
+    check(unsafe { ffi::onecat_nvfp4_projected_topk(head, rank, count, exact.as_ptr(), stream) })?;
     Ok(())
 }
 

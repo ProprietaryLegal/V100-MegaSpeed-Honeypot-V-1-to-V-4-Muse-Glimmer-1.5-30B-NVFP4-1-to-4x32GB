@@ -4,6 +4,7 @@
 
 pub mod blocks;
 pub mod deepseek_v41;
+mod draft_tree;
 pub mod gemma4;
 pub mod inkling2;
 mod linear_weight;
@@ -30,18 +31,22 @@ pub use blocks::{
     StepCancelContext, StepCancelGate, decode_f32_base64, encode_f32_base64, pool_and_normalize,
 };
 pub use deepseek_v41::DeepseekV41Rank;
+pub use draft_tree::{DraftTree, GrownTree};
 pub use gemma4::Gemma4Rank;
 pub use inkling2::Inkling2Rank;
 pub use linear_weight::LinearWeight;
 pub use llama_qwen::LlamaQwenRank;
 pub use mistral5::Mistral5Rank;
-pub use muse_glimmer::MuseGlimmerRank;
+pub use muse_glimmer::{
+    HelperWires, HomeWires, MuseGlimmerRank, relay_least_rows, relay_legs, relay_takes, relay_wires,
+};
 pub use qwen4_moe::{PleWarmupSnapshot, Qwen4MoeRank, ple_warmup_status};
 pub use qwen35_dense::Qwen35DenseRank;
 pub use recipe::{AttentionKind, MacroBlockDesc, ModelRecipe, ResidualKind, SpecDraftKind};
 pub use runner_io::{
-    DraftSamplingSpec, DraftTopKDist, GraphCaptureDims, LoraAdapterSummary, MtpRoundInput,
-    MtpSyncInput, PrefillLaneChunkInput, PrefillLaneRunner, StepInput, VisionStepInput,
+    CopyDraft, DraftSamplingSpec, DraftTopKDist, GraphCaptureDims, LoraAdapterSummary,
+    MtpRoundInput, MtpSyncInput, PrefillLaneChunkInput, PrefillLaneRunner, StepInput,
+    VisionStepInput, WidthChoice,
 };
 
 /// CUDA Graph bucket key bases for MTP draft, target verify, and MTP post-verify sync.
@@ -234,6 +239,12 @@ pub trait ModelRunner: Send {
     /// logical active slots back to the decoupled physical GDN pool.
     fn release_gdn_slots(&mut self, _slots: &[i32]) {}
 
+    /// Whether `forward_prepared_cancelable` takes a prompt pass with no logit index at all, and then leaves
+    /// out what only words are made of.
+    fn takes_passes_without_words(&self) -> bool {
+        false
+    }
+
     /// Active acceleration profile resolved for this model runner.
     fn accel_profile(&self) -> Option<&AccelerationProfile> {
         None
@@ -244,6 +255,27 @@ pub trait ModelRunner: Send {
         false
     }
 
+    /// Joins the relay of several boards as the one that writes (`ONECAT_MG_RELAY`), for passes of at most `_max_step_tokens`.
+    fn relay_join_home(
+        &mut self,
+        _sess: &Session,
+        _wires: HomeWires,
+        _max_step_tokens: usize,
+    ) -> Result<()> {
+        anyhow::bail!("this model reads on one board only")
+    }
+
+    /// The step prepared next runs in relay: this board takes the last layers and what the helpers send. `_refill`: the
+    /// helpers lack the chat's memory in front of the step.
+    fn relay_arm(&mut self, _input: &StepInput, _refill: bool) -> Result<()> {
+        anyhow::bail!("this model reads on one board only")
+    }
+
+    /// The step in relay has run on the device, or, with `_completed` false, failed: this card leaves the relay then.
+    fn relay_end(&mut self, _completed: bool) -> Result<()> {
+        anyhow::bail!("this model reads on one board only")
+    }
+
     /// Whether this runner actually loaded an executable vision tower / multimodal embedder.
     fn has_vision_tower(&self) -> bool {
         false
@@ -251,6 +283,16 @@ pub trait ModelRunner: Send {
 
     /// Number of speculative MTP draft tokens per round (0 when disabled).
     fn mtp_steps(&self) -> usize {
+        0
+    }
+
+    /// Whether rank 0 can choose from the drafter's own scores how many drafts are checked (`MtpRoundInput::choice`).
+    fn chooses_width(&self) -> bool {
+        false
+    }
+
+    /// Copied drafts one chat can have verified in a round while the drafter rests; 0: no more than the drafter writes.
+    fn wide_copy_steps(&self) -> usize {
         0
     }
 
@@ -284,6 +326,11 @@ pub trait ModelRunner: Send {
     /// Selects the active draft width `k` for subsequent `prepare_mtp_*_capture` and
     /// `forward_mtp_*_prepared` calls during multi-tier CUDA Graph warmup.
     fn set_mtp_capture_width(&mut self, _k: usize) {}
+
+    /// Select the recording arm. True if draft and sync also need distinct recordings.
+    fn set_mtp_capture_arm(&mut self, _arm: i32) -> bool {
+        false
+    }
 
     fn prepare_mtp_draft_capture(
         &mut self,
@@ -398,6 +445,24 @@ pub trait ModelRunner: Send {
     /// acceptance commit and can be piggybacked onto the next `WorkerCmd::MtpRound`.
     fn mtp_sync_launched_in_round(&self) -> bool {
         false
+    }
+
+    /// Asks the next `execute_mtp_round` with scores to leave its post-verify sync to
+    /// `launch_held_mtp_sync`, so that the caller's sampling comes first on the stream.
+    /// `false`: the runner cannot, and the round launches its sync as always.
+    fn hold_mtp_sync(&mut self) -> bool {
+        false
+    }
+
+    /// Launches the sync the last round held back. Every rank calls it exactly once after each such round.
+    fn launch_held_mtp_sync(
+        &mut self,
+        _sess: &Session,
+        _comm: Option<&Comm>,
+        _graph_cache: &GraphCache,
+        _stream: OnecatStream,
+    ) -> Result<()> {
+        bail!("this model runner never holds a sync back")
     }
 
     /// Consumes the sparse draft distribution `q` recorded during the immediately preceding

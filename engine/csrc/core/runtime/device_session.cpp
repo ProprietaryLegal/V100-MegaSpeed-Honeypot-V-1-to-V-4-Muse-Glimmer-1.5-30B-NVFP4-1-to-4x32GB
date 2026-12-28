@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <utility>
 
 struct OnecatEventImpl {
   cudaEvent_t event = nullptr;
@@ -670,6 +671,26 @@ OnecatStatus onecat_event_record(OnecatEvent event, OnecatStream stream) {
   ONECAT_CUDA_CHECK(sd.err);
   ONECAT_CUDA_CHECK(
       cudaEventRecord(event->event, onecat::detail::unwrap_stream(stream)));
+  return ONECAT_OK;
+}
+
+OnecatStatus onecat_devices_link(int32_t device_a, int32_t device_b) {
+  for (const auto& [from, to] : {std::pair{device_a, device_b}, std::pair{device_b, device_a}}) {
+    int can = 0;
+    ONECAT_CUDA_CHECK(cudaDeviceCanAccessPeer(&can, from, to));
+    if (!can) {
+      onecat::detail::set_last_error("onecat_devices_link: no way from card to card between these two");
+      return ONECAT_ERR_UNSUPPORTED;
+    }
+    onecat::detail::ScopedDevice sd(from);
+    ONECAT_CUDA_CHECK(sd.err);
+    const cudaError_t err = cudaDeviceEnablePeerAccess(to, 0);
+    if (err == cudaErrorPeerAccessAlreadyEnabled) {
+      (void)cudaGetLastError();  // or the next launch would find it
+    } else {
+      ONECAT_CUDA_CHECK(err);
+    }
+  }
   return ONECAT_OK;
 }
 

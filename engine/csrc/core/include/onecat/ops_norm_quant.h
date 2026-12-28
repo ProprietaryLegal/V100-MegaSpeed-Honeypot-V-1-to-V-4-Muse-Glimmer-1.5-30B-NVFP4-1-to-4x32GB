@@ -184,6 +184,10 @@ typedef struct OnecatSpecRmsNormResDesc {
 OnecatStatus onecat_spec_rmsnorm_f32_res(const OnecatSpecRmsNormResDesc* desc,
                                          OnecatStream stream);
 
+// Muse writing rows (1..8, width 6656), with a required FP32 residual.
+OnecatStatus onecat_spec_draft_norm(const OnecatSpecRmsNormResDesc* desc,
+                                   OnecatStream stream);
+
 /* Bytes of caller scratch onecat_spec_silu_mul_sm70 needs for num_tokens rows of n_cols columns
  * (0 for an empty shape). The op keeps no global state: every stream or session that can run it
  * concurrently on a card passes its own scratch. */

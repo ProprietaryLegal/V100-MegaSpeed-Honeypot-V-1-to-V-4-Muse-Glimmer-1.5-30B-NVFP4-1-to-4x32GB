@@ -204,6 +204,7 @@ mod tests {
         PpStepWire {
             input: StepInput {
                 lora_adapter_ids: Vec::new(),
+                writes_from: Vec::new(),
                 token_ids: vec![1; num_seqs],
                 positions: vec![0; num_seqs],
                 slot_mapping: Vec::new(),

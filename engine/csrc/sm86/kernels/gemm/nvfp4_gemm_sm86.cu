@@ -1364,6 +1364,19 @@ extern "C" OnecatStatus onecat_nvfp4_gemm_qkvz_ba_m8(
   return ONECAT_OK;
 }
 
+extern "C" OnecatStatus onecat_nvfp4_push_sandwich_prepare(
+    OnecatStream stream, bool* available) {
+  if (!stream || !available) return ONECAT_ERR_INVALID_ARG;
+  *available = false;
+  return ONECAT_OK;
+}
+
+extern "C" OnecatStatus onecat_nvfp4_push_sandwich_split4(
+    OnecatComm, const OnecatCommSandwichNormDesc*,
+    const OnecatNvfp4Qpn2Split4Desc*, OnecatStream) {
+  return ONECAT_ERR_UNSUPPORTED;
+}
+
 extern "C" OnecatStatus onecat_nvfp4_gemm_qpn2_split4(
     OnecatSession sess, const OnecatNvfp4Qpn2Split4Desc* desc,
     OnecatStream stream) {

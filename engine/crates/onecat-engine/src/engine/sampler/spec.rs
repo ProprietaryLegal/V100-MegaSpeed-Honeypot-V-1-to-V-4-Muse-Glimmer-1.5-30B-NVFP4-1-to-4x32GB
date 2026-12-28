@@ -8,8 +8,8 @@ use std::ops::Range;
 use std::ptr;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Result, bail};
-use onecat_models::DraftTopKDist;
+use anyhow::{Context, Result, bail};
+use onecat_models::{DraftTopKDist, DraftTree};
 use onecat_ops::comm as ops_comm;
 use onecat_ops::mem as ops_mem;
 use onecat_ops::spec::{self as ops_spec, OnecatTpMergeSampleDesc};
@@ -23,6 +23,9 @@ use crate::request::{MAX_TOP_LOGPROBS, SamplingParams, TokenLogprobInfo, TokenMa
 use crate::scheduler::PenaltyHistoryCsr;
 
 use super::leviathan::eval_leviathan_batch;
+use super::shortlist::{
+    GatheredShortlist, copy_shortlist_to_host, launch_shortlist, needs_check, uncovered_on_host,
+};
 use super::{
     Rank0HostBufs, SEED_STEP_MIX, SPARSE_TOPK_K, SamplerBuffers, apply_penalties_bias_and_mask,
     shard_vocab_range, try_gather_shortlist, validate_seeds,
@@ -45,45 +48,8 @@ pub(crate) fn full_vocab_chunks(
 pub(in crate::engine) type SpecRejectionOutput =
     (Vec<i32>, Vec<i32>, Option<Vec<Option<TokenLogprobInfo>>>);
 
-#[allow(clippy::too_many_arguments)]
-pub(in crate::engine) fn execute_sparse_spec_rejection(
-    sess: &Session,
-    rank: usize,
-    world_size: usize,
-    comm: Option<&Comm>,
-    logits_ptr: *const c_void,
-    sharded: bool,
-    sb: &SamplerBuffers,
-    draft_tokens: &[i32],
-    draft_dist: Option<&DraftTopKDist>,
-    sampling: &[SamplingParams],
-    penalty_csr: Option<&PenaltyHistoryCsr>,
-    num_seqs: i32,
-    verify_k: i32,
-    vocab_size: i32,
-    seq_seeds: &[u64],
-    stream: OnecatStream,
-) -> Result<SpecRejectionOutput> {
-    execute_sparse_spec_rejection_masked(
-        sess,
-        rank,
-        world_size,
-        comm,
-        logits_ptr,
-        sharded,
-        sb,
-        draft_tokens,
-        draft_dist,
-        sampling,
-        penalty_csr,
-        &[],
-        num_seqs,
-        verify_k,
-        vocab_size,
-        seq_seeds,
-        stream,
-    )
-}
+/// Work that goes on the stream as soon as a round's sampling is on it.
+pub(in crate::engine) type AfterSampling<'a> = &'a mut dyn FnMut() -> Result<()>;
 
 /// Apply penalties and per-row grammar masks before drawing target tokens.
 #[allow(clippy::too_many_arguments)]
@@ -96,6 +62,7 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
     sharded: bool,
     sb: &SamplerBuffers,
     draft_tokens: &[i32],
+    tree: Option<&DraftTree>,
     draft_dist: Option<&DraftTopKDist>,
     sampling: &[SamplingParams],
     penalty_csr: Option<&PenaltyHistoryCsr>,
@@ -104,11 +71,19 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
     verify_k: i32,
     vocab_size: i32,
     seq_seeds: &[u64],
+    after_sampling: Option<AfterSampling<'_>>,
     stream: OnecatStream,
 ) -> Result<SpecRejectionOutput> {
     validate_seeds(sampling, seq_seeds, num_seqs as usize)?;
     let total_rows = (num_seqs as usize) * (verify_k as usize);
+    if tree.is_some_and(|t| num_seqs != 1 || t.drafts() + 1 != total_rows || draft_dist.is_some()) {
+        bail!("spec rejection: a tree of drafts that is not the {total_rows} rows of one chat");
+    }
+    let depths = tree.map(DraftTree::depths);
     if total_rows == 0 {
+        if let Some(launch) = after_sampling {
+            launch()?;
+        }
         return Ok((Vec::new(), Vec::new(), None));
     }
     if total_rows > sb.max_rows || (num_seqs as usize) > sb.max_batch {
@@ -138,29 +113,6 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
         stream,
     )?;
 
-    // MTP and DFlash propose deterministic tokens. Draw from the target at
-    // each absolute output position, just as in standard decoding. Accept
-    // matching drafts up to the first mismatch and emit that draw (or the
-    // bonus token). This keeps the random draws independent of round width.
-    let gathered = try_gather_shortlist(
-        rank,
-        world_size,
-        comm,
-        logits_ptr,
-        sharded,
-        sb,
-        sampling,
-        total_rows as i32,
-        verify_k,
-        local_vocab,
-        vocab_offset,
-        draft_dist.is_some(),
-        stream,
-    )?;
-    let (packed, host_packed_len, full_rows) = match gathered {
-        Some(batch) => (Some(batch.packed), batch.host_packed_len, batch.uncovered),
-        None => (None, 0, std::iter::once(0..total_rows).collect()),
-    };
     let n_seqs = num_seqs as usize;
     let vk = verify_k.max(1) as usize;
     if (sharded || rank == 0) && logits_ptr.is_null() {
@@ -174,6 +126,120 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
         .unwrap_or(0)
         .min(MAX_TOP_LOGPROBS);
 
+    // MTP and DFlash propose deterministic tokens. Draw from the target at
+    // each absolute output position, just as in standard decoding. Accept
+    // matching drafts up to the first mismatch and emit that draw (or the
+    // bonus token). This keeps the random draws independent of round width.
+    let ranks = if sharded { world_size } else { 1 };
+    let mut r0_bufs = None;
+    let mut merged = false;
+    let trusted = match &after_sampling {
+        Some(_) if draft_dist.is_none() => launch_shortlist(
+            rank,
+            world_size,
+            comm,
+            logits_ptr,
+            sharded,
+            sb,
+            sampling,
+            total_rows as i32,
+            verify_k,
+            local_vocab,
+            vocab_offset,
+            stream,
+        )?,
+        _ => None,
+    };
+    let gathered = match (after_sampling, trusted) {
+        // Sample from the shortlist on trust, let the caller's work follow on the stream, and only then look
+        // whether the shortlist held enough. Rows where it did not are drawn again below, as always.
+        (Some(launch), Some(packed)) => {
+            let packed_ptr = packed.as_ptr() as *const u32;
+            if rank == 0 {
+                let (params, offsets) = upload_staged_row_params(
+                    sb,
+                    sampling,
+                    seq_seeds,
+                    vk,
+                    depths.as_deref(),
+                    stream,
+                )?;
+                let b0 = resolve_rank0_spec_bufs(sb, params, offsets)?;
+                launch_merge(
+                    &b0,
+                    packed_ptr,
+                    ranks,
+                    total_rows,
+                    want_logprobs,
+                    max_top_lp,
+                    stream,
+                )?;
+                copy_samples_to_host(&b0, total_rows, want_logprobs, max_top_lp, stream)?;
+                r0_bufs = Some(b0);
+                merged = true;
+            }
+            let check = (sharded || rank == 0) && needs_check(sampling);
+            let host_packed_len = if check {
+                copy_shortlist_to_host(packed, ranks, total_rows, sb, stream)?
+            } else {
+                0
+            };
+            sb.samples_ready.record(stream)?;
+            launch()?;
+            if check || rank == 0 {
+                sb.samples_ready.sync()?;
+            }
+            let uncovered = if check {
+                uncovered_on_host(host_packed_len, sampling, vk, sb)?
+            } else {
+                Vec::new()
+            };
+            if uncovered.is_empty() {
+                return match &r0_bufs {
+                    Some(b0) => read_samples(
+                        b0,
+                        draft_tokens,
+                        tree,
+                        sampling,
+                        n_seqs,
+                        vk,
+                        want_logprobs,
+                        max_top_lp,
+                    ),
+                    None => Ok((Vec::new(), Vec::new(), None)),
+                };
+            }
+            Some(GatheredShortlist {
+                packed: packed_ptr,
+                uncovered,
+                host_packed_len,
+            })
+        }
+        (after, _) => {
+            if let Some(launch) = after {
+                launch()?;
+            }
+            try_gather_shortlist(
+                rank,
+                world_size,
+                comm,
+                logits_ptr,
+                sharded,
+                sb,
+                sampling,
+                total_rows as i32,
+                verify_k,
+                local_vocab,
+                vocab_offset,
+                draft_dist.is_some(),
+                stream,
+            )?
+        }
+    };
+    let (packed, host_packed_len, full_rows) = match gathered {
+        Some(batch) => (Some(batch.packed), batch.host_packed_len, batch.uncovered),
+        None => (None, 0, std::iter::once(0..total_rows).collect()),
+    };
     let need_gather = !full_rows.is_empty() && sharded && world_size > 1;
     let chunk_rows_cap = if need_gather {
         let longest = full_rows.iter().map(Range::len).max().unwrap_or(total_rows);
@@ -199,12 +265,11 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
             chunk_bytes_cap
         };
         if guard.as_ref().is_none_or(|b| b.len() < need_bytes) {
-            if guard.is_some() {
-                // Drain in-flight async collectives before freeing old storage so peak VRAM never
-                // holds both the old and grown buffers simultaneously on tight 16 GiB GPUs.
-                stream_sync(stream)?;
-                *guard = None;
-            }
+            // Drain in-flight async collectives before any allocation: the driver may hold its lock while it waits
+            // for this card, and this card for a peer whose launch needs that lock. It also comes before freeing the
+            // old storage, so that peak VRAM never holds both buffers on tight 16 GiB GPUs.
+            stream_sync(stream)?;
+            *guard = None;
             *guard = Some(sess.alloc_buffer(need_bytes)?);
         }
         Some(guard)
@@ -212,12 +277,11 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
         None
     };
 
-    let r0_bufs = if rank == 0 {
-        let (params, offsets) = upload_staged_row_params(sb, sampling, seq_seeds, vk, stream)?;
-        Some(resolve_rank0_spec_bufs(sb, params, offsets)?)
-    } else {
-        None
-    };
+    if rank == 0 && r0_bufs.is_none() {
+        let (params, offsets) =
+            upload_staged_row_params(sb, sampling, seq_seeds, vk, depths.as_deref(), stream)?;
+        r0_bufs = Some(resolve_rank0_spec_bufs(sb, params, offsets)?);
+    }
 
     let dt = OnecatDtype::ONECAT_DTYPE_FP16;
     if let Some(q_dist) = draft_dist {
@@ -314,40 +378,16 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
         );
     }
 
-    if let (Some(gathered_ptr), Some(b0)) = (packed, &r0_bufs) {
-        // The standard sparse sampler also returns the requested logprobs.
-        // Avoid a second merge and an independent draw for the same row.
-        let merge = OnecatTpMergeSampleDesc {
-            gathered_packed: gathered_ptr,
-            temperatures: DevicePtr::from_buf_offset(b0.params, b0.offsets.temps)
-                .as_typed_ptr::<f32>(),
-            top_ps: DevicePtr::from_buf_offset(b0.params, b0.offsets.top_ps).as_typed_ptr::<f32>(),
-            top_ks: DevicePtr::from_buf_offset(b0.params, b0.offsets.top_ks).as_typed_ptr::<i32>(),
-            min_ps: DevicePtr::from_buf_offset(b0.params, b0.offsets.min_ps).as_typed_ptr::<f32>(),
-            seeds: DevicePtr::from_buf_offset(b0.params, b0.offsets.seeds).as_typed_ptr::<u64>(),
-            out_token_ids: b0.out_tokens.as_mut_ptr() as *mut i32,
-            out_token_logprobs: if want_logprobs {
-                b0.out_lp.as_mut_ptr() as *mut f32
-            } else {
-                ptr::null_mut()
-            },
-            out_top_logprob_vals: if max_top_lp > 0 {
-                b0.out_tlp_v.as_mut_ptr() as *mut f32
-            } else {
-                ptr::null_mut()
-            },
-            out_top_logprob_ids: if max_top_lp > 0 {
-                b0.out_tlp_i.as_mut_ptr() as *mut i32
-            } else {
-                ptr::null_mut()
-            },
-            top_logprobs_n: max_top_lp as i32,
-            tp_size: if sharded { world_size as i32 } else { 1 },
-            num_rows: total_rows as i32,
-            k: SPARSE_TOPK_K as i32,
-            ..OnecatTpMergeSampleDesc::default()
-        };
-        ops_spec::tp_merge_topk_and_sample(&merge, stream)?;
+    if let (Some(gathered_ptr), Some(b0), false) = (packed, &r0_bufs, merged) {
+        launch_merge(
+            b0,
+            gathered_ptr,
+            ranks,
+            total_rows,
+            want_logprobs,
+            max_top_lp,
+            stream,
+        )?;
     }
     // On the same stream overwrite provisional samples and logprobs only
     // where the shortlist could not certify the requested probability mass.
@@ -445,45 +485,132 @@ pub(in crate::engine) fn execute_sparse_spec_rejection_masked(
         }
     }
 
-    if let Some(b0) = r0_bufs {
-        let mut h = b0
-            .host
-            .lock()
-            .map_err(|_| anyhow::anyhow!("SamplerBuffers h_rank0 lock poisoned"))?;
-        let top_n = total_rows * max_top_lp;
-        b0.out_tokens
-            .copy_to_host_slice(&mut h.sampled_tokens[..total_rows], stream)?;
-        if want_logprobs {
-            b0.out_lp
-                .copy_to_host_slice(&mut h.lp_vals[..total_rows], stream)?;
-        }
-        if max_top_lp > 0 {
-            b0.out_tlp_v
-                .copy_to_host_slice(&mut h.top_vals[..top_n], stream)?;
-            b0.out_tlp_i
-                .copy_to_host_slice(&mut h.top_ids[..top_n], stream)?;
-        }
+    if let Some(b0) = &r0_bufs {
+        copy_samples_to_host(b0, total_rows, want_logprobs, max_top_lp, stream)?;
         stream_sync(stream)?;
-        let (counts, accepted_tokens) =
-            match_spec_samples(draft_tokens, &h.sampled_tokens[..total_rows], n_seqs, vk);
-        let logprobs = want_logprobs.then(|| {
-            build_spec_logprob_infos(
-                sampling,
-                vk,
-                &h.lp_vals[..total_rows],
-                &h.top_vals[..top_n],
-                &h.top_ids[..top_n],
-                max_top_lp,
-            )
-        });
-        Ok((counts, accepted_tokens, logprobs))
+        read_samples(
+            b0,
+            draft_tokens,
+            tree,
+            sampling,
+            n_seqs,
+            vk,
+            want_logprobs,
+            max_top_lp,
+        )
     } else {
         // Non-zero TP ranks do not read back sampled tokens onto CPU. Subsequent GPU work
         // executes FIFO on the same stream, shortlist host staging is double-buffered, and
-        // rank 0's `all_gather` + `stream_sync` causally drains every peer collective before
-        // the coordinator dispatches the next round.
+        // rank 0's `all_gather` + `stream_sync` causally drains every peer's sampling collective
+        // before the coordinator dispatches the next round. Work launched `after_sampling` may
+        // still run then, as the sync of a greedy round does.
         Ok((Vec::new(), Vec::new(), None))
     }
+}
+
+/// Draws every row from the gathered shortlist on rank 0. The standard sparse sampler also returns the requested
+/// logprobs: no second merge and no independent draw for the same row.
+fn launch_merge(
+    b0: &Rank0SpecBufs<'_>,
+    gathered_ptr: *const u32,
+    ranks: usize,
+    total_rows: usize,
+    want_logprobs: bool,
+    max_top_lp: usize,
+    stream: OnecatStream,
+) -> Result<()> {
+    let merge = OnecatTpMergeSampleDesc {
+        gathered_packed: gathered_ptr,
+        temperatures: DevicePtr::from_buf_offset(b0.params, b0.offsets.temps).as_typed_ptr::<f32>(),
+        top_ps: DevicePtr::from_buf_offset(b0.params, b0.offsets.top_ps).as_typed_ptr::<f32>(),
+        top_ks: DevicePtr::from_buf_offset(b0.params, b0.offsets.top_ks).as_typed_ptr::<i32>(),
+        min_ps: DevicePtr::from_buf_offset(b0.params, b0.offsets.min_ps).as_typed_ptr::<f32>(),
+        seeds: DevicePtr::from_buf_offset(b0.params, b0.offsets.seeds).as_typed_ptr::<u64>(),
+        out_token_ids: b0.out_tokens.as_mut_ptr() as *mut i32,
+        out_token_logprobs: if want_logprobs {
+            b0.out_lp.as_mut_ptr() as *mut f32
+        } else {
+            ptr::null_mut()
+        },
+        out_top_logprob_vals: if max_top_lp > 0 {
+            b0.out_tlp_v.as_mut_ptr() as *mut f32
+        } else {
+            ptr::null_mut()
+        },
+        out_top_logprob_ids: if max_top_lp > 0 {
+            b0.out_tlp_i.as_mut_ptr() as *mut i32
+        } else {
+            ptr::null_mut()
+        },
+        top_logprobs_n: max_top_lp as i32,
+        tp_size: ranks as i32,
+        num_rows: total_rows as i32,
+        k: SPARSE_TOPK_K as i32,
+        ..OnecatTpMergeSampleDesc::default()
+    };
+    ops_spec::tp_merge_topk_and_sample(&merge, stream)
+}
+
+/// Starts the copy of the drawn tokens and their logprobs to the host.
+fn copy_samples_to_host(
+    b0: &Rank0SpecBufs<'_>,
+    total_rows: usize,
+    want_logprobs: bool,
+    max_top_lp: usize,
+    stream: OnecatStream,
+) -> Result<()> {
+    let mut h = b0
+        .host
+        .lock()
+        .map_err(|_| anyhow::anyhow!("SamplerBuffers h_rank0 lock poisoned"))?;
+    let top_n = total_rows * max_top_lp;
+    b0.out_tokens
+        .copy_to_host_slice(&mut h.sampled_tokens[..total_rows], stream)?;
+    if want_logprobs {
+        b0.out_lp
+            .copy_to_host_slice(&mut h.lp_vals[..total_rows], stream)?;
+    }
+    if max_top_lp > 0 {
+        b0.out_tlp_v
+            .copy_to_host_slice(&mut h.top_vals[..top_n], stream)?;
+        b0.out_tlp_i
+            .copy_to_host_slice(&mut h.top_ids[..top_n], stream)?;
+    }
+    Ok(())
+}
+
+/// Matches the drafts with the drawn tokens. `copy_samples_to_host` has arrived.
+fn read_samples(
+    b0: &Rank0SpecBufs<'_>,
+    draft_tokens: &[i32],
+    tree: Option<&DraftTree>,
+    sampling: &[SamplingParams],
+    n_seqs: usize,
+    vk: usize,
+    want_logprobs: bool,
+    max_top_lp: usize,
+) -> Result<SpecRejectionOutput> {
+    let h = b0
+        .host
+        .lock()
+        .map_err(|_| anyhow::anyhow!("SamplerBuffers h_rank0 lock poisoned"))?;
+    let total_rows = n_seqs * vk;
+    let top_n = total_rows * max_top_lp;
+    let (counts, accepted_tokens) = match tree {
+        Some(tree) => keep_tree_words(tree, &h.sampled_tokens[..total_rows]),
+        None => match_spec_samples(draft_tokens, &h.sampled_tokens[..total_rows], n_seqs, vk),
+    };
+    let logprobs = want_logprobs.then(|| {
+        build_spec_logprob_infos(
+            sampling,
+            vk,
+            &h.lp_vals[..total_rows],
+            &h.top_vals[..top_n],
+            &h.top_ids[..top_n],
+            max_top_lp,
+        )
+    });
+    Ok((counts, accepted_tokens, logprobs))
 }
 
 fn transpose_gathered_shards_fp16(
@@ -531,6 +658,7 @@ pub(super) fn pack_staged_row_params(
     sampling: &[SamplingParams],
     seq_seeds: &[u64],
     verify_k: usize,
+    depths: Option<&[usize]>,
     dst: &mut [u32],
 ) -> Result<StagedParamOffsets> {
     if sampling.len() != seq_seeds.len() {
@@ -560,14 +688,17 @@ pub(super) fn pack_staged_row_params(
     let mut row = 0usize;
     for (params, &seed) in sampling.iter().zip(seq_seeds) {
         // Undo base-seed XOR before advancing absolute token position across `verify_k` rows.
-        let mut offset = seed ^ params.seed;
+        let first = seed ^ params.seed;
         let t_bits = params.temperature.to_bits();
         let p_bits = params.top_p.to_bits();
         let k_bits = params.top_k as u32;
         let m_bits = params.min_p.to_bits();
-        for _ in 0..verify_k {
+        for j in 0..verify_k {
+            // A row of a tree draws as the word at its depth would: the text does not hang on the shape of the drafts.
+            let step = depths.map_or(Some(j), |d| d.get(j).copied());
+            let step = step.context("staged row params: a row without a depth")?;
+            let offset = first.wrapping_add(SEED_STEP_MIX.wrapping_mul(step as u64));
             let row_seed = params.seed ^ offset;
-            offset = offset.wrapping_add(SEED_STEP_MIX);
             let sb = row_seed.to_ne_bytes();
             dst[2 * row] = u32::from_ne_bytes([sb[0], sb[1], sb[2], sb[3]]);
             dst[2 * row + 1] = u32::from_ne_bytes([sb[4], sb[5], sb[6], sb[7]]);
@@ -593,6 +724,7 @@ pub(super) fn upload_staged_row_params<'a>(
     sampling: &[SamplingParams],
     seq_seeds: &[u64],
     verify_k: usize,
+    depths: Option<&[usize]>,
     stream: OnecatStream,
 ) -> Result<(&'a DeviceBuffer, StagedParamOffsets)> {
     let d_params = sb
@@ -608,7 +740,13 @@ pub(super) fn upload_staged_row_params<'a>(
         .map_err(|_| anyhow::anyhow!("SamplerBuffers h_rank0 lock poisoned"))?;
     let slot = h.param_slot;
     h.param_slot ^= 1;
-    let offsets = pack_staged_row_params(sampling, seq_seeds, verify_k, &mut h.params_u32[slot])?;
+    let offsets = pack_staged_row_params(
+        sampling,
+        seq_seeds,
+        verify_k,
+        depths,
+        &mut h.params_u32[slot],
+    )?;
     d_params.copy_from_host_slice(&h.params_u32[slot][..offsets.total_u32s], stream)?;
     Ok((d_params, offsets))
 }
@@ -707,6 +845,16 @@ pub(super) fn expand_spec_row_seeds(
         }
     }
     out
+}
+
+/// What the target's word after each row of `tree` keeps: how many words, and the words in their order (the rest is 0).
+pub(crate) fn keep_tree_words(tree: &DraftTree, target: &[i32]) -> (Vec<i32>, Vec<i32>) {
+    let rows = tree.kept_by(target);
+    let mut words = vec![0; target.len()];
+    for (word, &row) in words.iter_mut().zip(&rows) {
+        *word = target[row];
+    }
+    (vec![rows.len() as i32], words)
 }
 
 /// Exact deterministic-draft speculative acceptance over target-distribution draws

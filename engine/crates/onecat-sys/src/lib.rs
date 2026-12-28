@@ -523,6 +523,16 @@ pub fn stream_sync(stream: ffi::OnecatStream) -> Result<()> {
     check(unsafe { ffi::onecat_stream_sync(stream) })
 }
 
+/// The arm on which the calling thread launches and records: kernels whose switch says `ab` take our form on arm 1.
+pub fn mg_arm_set(arm: i32) -> Result<()> {
+    check(unsafe { ffi::onecat_mg_arm_set(arm) })
+}
+
+/// Lets two cards of this process copy straight into each other's memory. An error where the machine has no such way.
+pub fn devices_link(device_a: i32, device_b: i32) -> Result<()> {
+    check(unsafe { ffi::onecat_devices_link(device_a, device_b) })
+}
+
 pub fn stream_wait_event(stream: ffi::OnecatStream, event: &Event) -> Result<()> {
     check(unsafe { ffi::onecat_stream_wait_event(stream, event.raw()) })
 }

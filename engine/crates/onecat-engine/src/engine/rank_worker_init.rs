@@ -10,13 +10,13 @@ use std::sync::{Arc, Barrier};
 use std::time::Instant;
 
 use anyhow::{Result, bail};
-use onecat_models::blocks::GraphBucketPolicy;
+use onecat_models::blocks::{GraphBucketPolicy, mg_clock};
 use onecat_models::{
     MTP_DRAFT_GRAPH_BASE, MTP_SYNC_GRAPH_BASE, MTP_VERIFY_GRAPH_BASE, ModelRunner,
     build_model_runner, spec_graph_key, start_rank_sidecar_prefetch,
 };
 use onecat_ops::linear::load_gemm_code;
-use onecat_ops::{Comm, GraphCache, OnecatStream, Session, device_query, stream_sync};
+use onecat_ops::{Comm, GraphCache, OnecatStream, Session, device_query, mg_arm_set, stream_sync};
 use onecat_plan::{EngineConfig, ModelConfig, SM70ExecutionPlan};
 use onecat_weights::{LoadOptions, WeightArena};
 use tracing::{info, warn};
@@ -26,8 +26,9 @@ use super::host_state_slab::HostStateSlab;
 use super::sampler::SamplerBuffers;
 use super::types::{OverlapRankState, RankInitReport};
 
-pub(super) const MTP_GRAPH_BUCKETS: [usize; 16] =
-    [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 32, 64];
+pub(super) const MTP_GRAPH_BUCKETS: [usize; 20] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64,
+];
 
 /// Persistent per-rank CUDA session, NCCL comm, and synchronization primitives kept across Sleep/Wake.
 pub(super) struct RankCtx {
@@ -155,6 +156,17 @@ pub(super) fn resolve_spec_capture_widths(
     widths
 }
 
+/// How a card reads its weights.
+pub(super) fn load_options(config: &EngineConfig) -> LoadOptions {
+    LoadOptions {
+        loader_threads: config.loader_threads,
+        ring_slots: 4,
+        chunk_bytes: 16 * 1024 * 1024,
+        repack_qpn2: config.repack_qpn2_on_load,
+        strict_plan: config.strict_plan,
+    }
+}
+
 pub(super) fn query_used_vram(device_id: i32) -> u64 {
     device_query(device_id)
         .ok()
@@ -235,10 +247,12 @@ fn capture_mtp_phase(
     graph_key: u64,
     stream: OnecatStream,
     prep: impl FnOnce(&mut dyn ModelRunner) -> Result<()>,
-    fwd: impl FnOnce(&mut dyn ModelRunner) -> Result<()>,
+    fwd: impl Fn(&mut dyn ModelRunner) -> Result<()>,
 ) -> Result<()> {
     let prep_res = if !abort.load(Ordering::Acquire) {
-        let res = prep(runner);
+        let res = prep(runner)
+            .and_then(|()| fwd(runner))
+            .and_then(|()| stream_sync(stream).map_err(Into::into));
         if res.is_err() {
             abort.store(true, Ordering::Release);
         }
@@ -290,51 +304,67 @@ pub(super) fn capture_mtp_bucket_lockstep(
     );
     let b = bucket;
     runner.set_mtp_capture_width(k);
-    let draft_res = capture_mtp_phase(
-        runner,
-        graph_cache,
-        bar,
-        abort,
-        spec_graph_key(MTP_DRAFT_GRAPH_BASE, b, k, max_k) | graph_key_bit,
-        stream,
-        |r| {
-            r.prepare_mtp_draft_capture(sess, b, stream)?;
-            r.forward_mtp_draft_prepared(sess, comm, b, stream)?;
-            stream_sync(stream)?;
+    // All ranks visit the same barriers even when an earlier phase failed.
+    // In a target-only experiment the draft and sync recordings are common.
+    let capture = |runner: &mut dyn ModelRunner, arm: i32| {
+        let paired_draft = runner.set_mtp_capture_arm(arm);
+        let bit = if arm == 1 {
+            mg_clock::MG_ARM_GRAPH_BIT
+        } else {
+            0
+        };
+        let key = |phase| spec_graph_key(phase, b, k, max_k) | graph_key_bit | bit;
+        // Where the drafts are copied text the drafter rests: there is nothing of it to record.
+        let draft = if k <= max_k && (arm == 0 || paired_draft) {
+            capture_mtp_phase(
+                runner,
+                graph_cache,
+                bar,
+                abort,
+                key(MTP_DRAFT_GRAPH_BASE),
+                stream,
+                |r| r.prepare_mtp_draft_capture(sess, b, stream),
+                |r| r.forward_mtp_draft_prepared(sess, comm, b, stream),
+            )
+        } else {
             Ok(())
-        },
-        |r| r.forward_mtp_draft_prepared(sess, comm, b, stream),
-    );
-    let verify_res = capture_mtp_phase(
-        runner,
-        graph_cache,
-        bar,
-        abort,
-        spec_graph_key(MTP_VERIFY_GRAPH_BASE, b, k, max_k) | graph_key_bit,
-        stream,
-        |r| {
-            r.prepare_mtp_verify_capture(sess, b, stream)?;
-            r.forward_mtp_verify_prepared(sess, comm, b, stream)?;
-            stream_sync(stream)?;
+        };
+        let verify = capture_mtp_phase(
+            runner,
+            graph_cache,
+            bar,
+            abort,
+            key(MTP_VERIFY_GRAPH_BASE),
+            stream,
+            |r| r.prepare_mtp_verify_capture(sess, b, stream),
+            |r| r.forward_mtp_verify_prepared(sess, comm, b, stream),
+        );
+        let sync = if arm == 0 || paired_draft {
+            capture_mtp_phase(
+                runner,
+                graph_cache,
+                bar,
+                abort,
+                key(MTP_SYNC_GRAPH_BASE),
+                stream,
+                |r| r.prepare_mtp_sync_capture(sess, b, stream),
+                |r| r.forward_mtp_sync_prepared(sess, comm, b, stream),
+            )
+        } else {
             Ok(())
-        },
-        |r| r.forward_mtp_verify_prepared(sess, comm, b, stream),
-    );
-    let sync_res = capture_mtp_phase(
-        runner,
-        graph_cache,
-        bar,
-        abort,
-        spec_graph_key(MTP_SYNC_GRAPH_BASE, b, k, max_k) | graph_key_bit,
-        stream,
-        |r| {
-            r.prepare_mtp_sync_capture(sess, b, stream)?;
-            r.forward_mtp_sync_prepared(sess, comm, b, stream)?;
-            stream_sync(stream)?;
-            Ok(())
-        },
-        |r| r.forward_mtp_sync_prepared(sess, comm, b, stream),
-    );
+        };
+        draft.and(verify).and(sync)
+    };
+    let normal = capture(runner, 0);
+    let second = if mg_clock::paired() {
+        mg_arm_set(1)?;
+        let res = capture(runner, 1);
+        runner.set_mtp_capture_arm(0);
+        mg_arm_set(0)?;
+        res
+    } else {
+        Ok(())
+    };
     runner.set_mtp_capture_width(max_k);
 
     let aborted = ctx.mtp_graph_abort.load(Ordering::Acquire);
@@ -344,7 +374,7 @@ pub(super) fn capture_mtp_bucket_lockstep(
     }
     ctx.graph_barrier.wait();
 
-    if let Err(e) = draft_res.and(verify_res).and(sync_res) {
+    if let Err(e) = normal.and(second) {
         if strict_fail {
             bail!(
                 "MTP CUDA Graph capture failed for B={bucket} k={k} on rank {}: {e}",
@@ -378,6 +408,10 @@ pub(super) fn capture_mtp_bucket_lockstep(
 pub(super) fn rank_worker_init(ctx: &RankCtx) -> Result<(ActiveRankState, RankInitReport)> {
     let init_res = (|| -> Result<_> {
         ctx.sess.bind_thread()?;
+        // After a sleep the group is still the same, but all buffers are new.
+        if let Some(ref comm) = ctx.comm {
+            onecat_ops::comm::forget_buffers(comm)?;
+        }
         load_gemm_code(&ctx.sess, ctx.sess.compute_stream())?;
 
         // Start optional rank-local sidecar page-cache warm-up BEFORE WeightArena loading
@@ -389,21 +423,13 @@ pub(super) fn rank_worker_init(ctx: &RankCtx) -> Result<(ActiveRankState, RankIn
             ctx.plan.host_kv.total_host_ram_bytes,
         );
 
-        let load_opts = LoadOptions {
-            loader_threads: ctx.config.loader_threads,
-            ring_slots: 4,
-            chunk_bytes: 16 * 1024 * 1024,
-            repack_qpn2: ctx.config.repack_qpn2_on_load,
-            strict_plan: ctx.config.strict_plan,
-        };
-
         let arena = WeightArena::load_rank(
             &ctx.sess,
             ctx.comm.as_ref(),
             &ctx.config.pack_dir,
             ctx.rank,
             ctx.world_size,
-            &load_opts,
+            &load_options(&ctx.config),
         )?;
         let timings = arena.timings.clone();
 
@@ -576,6 +602,8 @@ pub(super) fn rank_worker_init(ctx: &RankCtx) -> Result<(ActiveRankState, RankIn
     let mut captured_mtp_tiers = HashSet::new();
     let mut failed_mtp_tiers = HashSet::new();
     let mut captured_spec_ks: Vec<(usize, Vec<usize>)> = Vec::new();
+    let mut wide_copy_steps = 0;
+    let mut chooses_width = false;
     let mtp_max_b = ctx.spec_batch_limit.load(Ordering::Acquire);
     let max_k = runner.mtp_steps();
     let spec_capture_widths = if runner.has_mtp() {
@@ -638,6 +666,25 @@ pub(super) fn rank_worker_init(ctx: &RankCtx) -> Result<(ActiveRankState, RankIn
                 captured_spec_ks.push((bucket, ok_ks));
             }
         }
+        chooses_width = runner.chooses_width() && replay_mtp && !mtp_aborted;
+        let wide = runner.wide_copy_steps();
+        if wide > 0 && replay_mtp && !mtp_aborted {
+            let recorded = capture_mtp_bucket_lockstep(
+                ctx,
+                runner.as_mut(),
+                &graph_cache,
+                1,
+                wide,
+                max_k,
+                0,
+                ctx.config.strict_plan,
+                stream,
+            )?;
+            if recorded {
+                captured_mtp_tiers.insert((1, wide));
+                wide_copy_steps = wide;
+            }
+        }
         runner.set_mtp_capture_width(max_k);
         if !mtp_aborted {
             for &bucket in &all_mtp {
@@ -681,6 +728,8 @@ pub(super) fn rank_worker_init(ctx: &RankCtx) -> Result<(ActiveRankState, RankIn
         mtp_captured_buckets,
         mtp_lazy_buckets,
         captured_spec_ks,
+        wide_copy_steps,
+        chooses_width,
         free_after_capture: after_graph.free_vram_bytes,
         usable_kv_blocks,
         l1_hot_kv_blocks: runner.l1_hot_kv_blocks(),
@@ -734,7 +783,7 @@ mod tests {
     /// without a stream costs as much time as one with a stream.
     #[test]
     fn a_round_of_up_to_eight_streams_is_not_padded_and_a_larger_one_by_a_quarter_at_most() {
-        for n in 1..=24usize {
+        for n in 1..=64usize {
             let b = MTP_GRAPH_BUCKETS.into_iter().find(|&b| b >= n).unwrap();
             assert!(
                 if n <= 8 { b == n } else { 4 * b <= 5 * n },
