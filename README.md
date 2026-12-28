@@ -1,6 +1,10 @@
-# V100 Mega Speed Honeypot: Muse Glimmer 1.5 30B
+# V100 Megaspeed Honeypot V-1 to V-8: Muse Glimmer 1.5 30B
+
+![V100 Megaspeed Honeypot V-1 to V-8, Muse Glimmer 1.5 on one to eight V100s: eight cards read a 30K prompt at 7,956 tokens a second, four write 329 in one chat, eight write 1,993 in 16, and a next turn begins after 0.27 seconds](docs/img/banner.png)
 
 **Meta's 30B model on one, two, four or eight Tesla V100s from 2018** · Nick Mermiges, Esq., [PLI Labs](https://proprietarylegal.com/labs.html)
+
+The number is the number of cards. Until December 28, 2026 its name had no number. Old links lead here.
 
 **Four cards write one chat at 240 to 460 tokens a second, 16 chats together at 1,270, and read a prompt at up to 4,900.** One card is enough to run it.
 
@@ -29,7 +33,7 @@ This is Meta's [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Gl
 You need Linux on x86-64, one, two, four or eight Tesla V100 with 32 GB (NVLink between those of a board), 24 GB of free memory, 45 GB of disk, NVIDIA driver 525 to 580, the CUDA 12.8 toolkit, CMake, Ninja, g++ and Rust.
 
 ```bash
-git clone https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Muse-Glimmer-1.5-30B-NVFP4-1-to-8x32GB.git honeypot
+git clone https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-1-to-V-8-Muse-Glimmer-1.5-30B-NVFP4-1-to-8x32GB.git honeypot
 cd honeypot
 scripts/install.sh                                # four cards: 0,1,2,3
 CUDA_VISIBLE_DEVICES=0,1 scripts/install.sh       # or two, or one: name them
