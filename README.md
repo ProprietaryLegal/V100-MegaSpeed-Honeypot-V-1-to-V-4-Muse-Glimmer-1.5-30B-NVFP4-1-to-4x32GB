@@ -6,6 +6,8 @@
 
 The number is the number of cards. Until December 28, 2026 its name had no number. Old links lead here.
 
+**Since December 29, 2026 this model also runs on [our own engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine), on one, two or four cards.** For those, start there; for eight cards, stay here. This page is the build on 1CatRT.
+
 **Four cards write one chat at 240 to 460 tokens a second, 16 chats together at 1,270, and read a prompt at up to 4,900.** One card is enough to run it.
 
 | Cards | One chat writes, tokens a second | Several chats together | Reads a prompt of 30,000 tokens, tokens a second | Room for chats, tokens |
@@ -167,7 +169,7 @@ Eight cards are one server here.
 
 ## Limits
 
-- One machine, one day. We have not run it on other V100 boards.
+- One machine, two days. We have not run it on other V100 boards.
 - As in 1CatRT, the history of a chat and the activations are FP16. The weights are Meta's 4 bits, unchanged.
 - We did not test the model's answers for quality. Meta's figures are on [its page](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4).
 - No login unless you start it with `--api-key`, and no TLS. It listens on this machine only.
