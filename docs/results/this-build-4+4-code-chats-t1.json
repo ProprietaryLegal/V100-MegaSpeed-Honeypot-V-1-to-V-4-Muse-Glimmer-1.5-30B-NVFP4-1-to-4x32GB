@@ -1,0 +1,210 @@
+{
+ "about": {
+  "model": "muse-glimmer",
+  "begun": "2026-12-29T13:05:21Z",
+  "quiet": false,
+  "passes": 2,
+  "answer": 500,
+  "turn_context": 30000,
+  "chat_context": 4000,
+  "chat_kinds": [
+   "code"
+  ],
+  "chat_temperature": 1,
+  "effort": "low",
+  "servers": 2,
+  "words": "eight V100-SXM2-32GB, two servers of four, power limit 200 W and 185 W a card, memory 1,053 MHz; all chats write code, temperature 1"
+ },
+ "figures": [
+  {
+   "name": "together 1",
+   "pass": 1,
+   "utc": "2026-12-29T13:05:37Z",
+   "values": {
+    "write_per_s": 309.8647787785813,
+    "slowest_per_s": 309.8647787785813,
+    "fastest_per_s": 309.8647787785813,
+    "first_s": 0.029063932015560567
+   },
+   "cards": {
+    "watts": 124,
+    "mhz": 1253,
+    "hottest_c": 56.0,
+    "fullest_mib": 28786.0
+   },
+   "load": 4.4,
+   "tells_cached": true
+  },
+  {
+   "name": "together 2",
+   "pass": 1,
+   "utc": "2026-12-29T13:05:41Z",
+   "values": {
+    "write_per_s": 697.6395681583346,
+    "slowest_per_s": 332.843586346565,
+    "fastest_per_s": 364.79598181176954,
+    "first_s": 0.05543775801197626
+   },
+   "cards": {
+    "watts": 144,
+    "mhz": 1265,
+    "hottest_c": 54.0,
+    "fullest_mib": 28786.0
+   },
+   "load": 4.4,
+   "tells_cached": true
+  },
+  {
+   "name": "together 4",
+   "pass": 1,
+   "utc": "2026-12-29T13:05:47Z",
+   "values": {
+    "write_per_s": 948.9563767170059,
+    "slowest_per_s": 226.0462089432684,
+    "fastest_per_s": 250.24989558519516,
+    "first_s": 0.08377960001234896
+   },
+   "cards": {
+    "watts": 136,
+    "mhz": 1285,
+    "hottest_c": 54.0,
+    "fullest_mib": 28788.0
+   },
+   "load": 4.4,
+   "tells_cached": true
+  },
+  {
+   "name": "together 8",
+   "pass": 1,
+   "utc": "2026-12-29T13:05:57Z",
+   "values": {
+    "write_per_s": 1292.3673965596838,
+    "slowest_per_s": 150.17690588222658,
+    "fastest_per_s": 173.4382887370577,
+    "first_s": 0.07914869900560006
+   },
+   "cards": {
+    "watts": 143,
+    "mhz": 1275,
+    "hottest_c": 54.0,
+    "fullest_mib": 28796.0
+   },
+   "load": 4.5,
+   "tells_cached": true
+  },
+  {
+   "name": "together 16",
+   "pass": 1,
+   "utc": "2026-12-29T13:06:17Z",
+   "values": {
+    "write_per_s": 2092.3486575405645,
+    "slowest_per_s": 108.36018273341577,
+    "fastest_per_s": 155.02754113975132,
+    "first_s": 0.11832619598135352
+   },
+   "cards": {
+    "watts": 133,
+    "mhz": 1274,
+    "hottest_c": 54.0,
+    "fullest_mib": 28800.0
+   },
+   "load": 4.3,
+   "tells_cached": true
+  },
+  {
+   "name": "together 16",
+   "pass": 2,
+   "utc": "2026-12-29T13:06:35Z",
+   "values": {
+    "write_per_s": 2142.62032949772,
+    "slowest_per_s": 121.13114675856204,
+    "fastest_per_s": 146.6625998545032,
+    "first_s": 0.1580470759945456
+   },
+   "cards": {
+    "watts": 140,
+    "mhz": 1253,
+    "hottest_c": 54.0,
+    "fullest_mib": 28806.0
+   },
+   "load": 4.2,
+   "tells_cached": true
+  },
+  {
+   "name": "together 8",
+   "pass": 2,
+   "utc": "2026-12-29T13:06:46Z",
+   "values": {
+    "write_per_s": 1369.773969018575,
+    "slowest_per_s": 155.7512322824478,
+    "fastest_per_s": 198.3340686269216,
+    "first_s": 0.1053363450046163
+   },
+   "cards": {
+    "watts": 145,
+    "mhz": 1269,
+    "hottest_c": 53.0,
+    "fullest_mib": 28816.0
+   },
+   "load": 4.3,
+   "tells_cached": true
+  },
+  {
+   "name": "together 4",
+   "pass": 2,
+   "utc": "2026-12-29T13:06:52Z",
+   "values": {
+    "write_per_s": 938.3017415807129,
+    "slowest_per_s": 209.8651206428362,
+    "fastest_per_s": 259.15189704983993,
+    "first_s": 0.04226493200985715
+   },
+   "cards": {
+    "watts": 148,
+    "mhz": 1274,
+    "hottest_c": 54.0,
+    "fullest_mib": 28816.0
+   },
+   "load": 4.3,
+   "tells_cached": true
+  },
+  {
+   "name": "together 2",
+   "pass": 2,
+   "utc": "2026-12-29T13:06:55Z",
+   "values": {
+    "write_per_s": 640.4031670626739,
+    "slowest_per_s": 292.7237078368038,
+    "fastest_per_s": 347.6794592258701,
+    "first_s": 0.029427909990772605
+   },
+   "cards": {
+    "watts": 128,
+    "mhz": 1312,
+    "hottest_c": 52.0,
+    "fullest_mib": 28816.0
+   },
+   "load": 4.5,
+   "tells_cached": true
+  },
+  {
+   "name": "together 1",
+   "pass": 2,
+   "utc": "2026-12-29T13:06:58Z",
+   "values": {
+    "write_per_s": 366.50109537822806,
+    "slowest_per_s": 366.50109537822806,
+    "fastest_per_s": 366.50109537822806,
+    "first_s": 0.02285806299187243
+   },
+   "cards": {
+    "watts": 127,
+    "mhz": 1309,
+    "hottest_c": 54.0,
+    "fullest_mib": 28816.0
+   },
+   "load": 4.2,
+   "tells_cached": true
+  }
+ ]
+}

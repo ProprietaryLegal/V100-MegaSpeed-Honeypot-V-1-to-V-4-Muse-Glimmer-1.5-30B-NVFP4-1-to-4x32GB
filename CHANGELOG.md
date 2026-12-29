@@ -1,5 +1,10 @@
 # Changes
 
+## December 29, 2026: several chats on code
+
+- The README has the speed of 1 to 16 chats that all write code on eight cards. The head picture shows the speeds on code. The build is the same.
+- `tools/bench.py run --chat-kinds code` measures it; `--chat-temperature 0` for temperature 0.
+
 ## December 28, 2026, the name
 
 This build is now the **V100 Megaspeed Honeypot V-1 to V-8**; the number is the number of cards. GitHub leads old links and old clones to the new address. The code and the settings are the same.

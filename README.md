@@ -1,6 +1,6 @@
 # V100 Megaspeed Honeypot V-1 to V-8: Muse Glimmer 1.5 30B
 
-![V100 Megaspeed Honeypot V-1 to V-8, Muse Glimmer 1.5 on one to eight V100s: eight cards read a 30K prompt at 7,956 tokens a second, four write 329 in one chat, eight write 1,993 in 16, and a next turn begins after 0.27 seconds](docs/img/banner.png)
+![V100 Megaspeed Honeypot V-1 to V-8, Muse Glimmer 1.5 on one to eight V100s: eight cards read a 30K prompt at 7,956 tokens a second, four write 380 on code in one chat, eight write 2,113 on code in 16, and a next turn begins after 0.27 seconds](docs/img/banner.png)
 
 **Meta's 30B model on one, two, four or eight Tesla V100s from 2018** · Nick Mermiges, Esq., [PLI Labs](https://proprietarylegal.com/labs.html)
 
@@ -15,7 +15,7 @@ The number is the number of cards. Until December 28, 2026 its name had no numbe
 | **Four** | **329** | **1,266** in 16 chats | **4,602** | 1,690,384 |
 | **Eight** (two boards) | **329** | **1,993** in 16 chats | **7,956** | 1,653,344 |
 
-One chat: the mean of prose, law, code and reasoning in a chat of about 1,000 tokens at temperature 1, the model's own setting.
+One chat: the mean of prose, law, code and reasoning in a chat of about 1,000 tokens at temperature 1, the model's own setting. The picture above shows code at temperature 0.
 
 This is Meta's [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4) in Meta's own NVFP4 weights with Meta's drafter, served by [1CatRT](https://github.com/1CatAI/1CatRT) with 24 switches on top, all but one of them ours. It reads text and pictures and calls tools.
 
@@ -125,6 +125,13 @@ Each has 4,000 tokens before it writes. They write prose, law, code and reasonin
 | Eight cards, four servers of two | **141** | **300** | **758** | **1,116** | **1,654** |
 
 </details>
+
+When all of them write code, on eight cards as two servers of four (December 29, 2026):
+
+| Tokens a second together, with so many chats | 1 | 2 | 4 | 8 | 16 |
+|---|---:|---:|---:|---:|---:|
+| Temperature 0 | 385 | 729 | 955 | 1,473 | **2,113** |
+| Temperature 1 | 338 | 669 | 944 | 1,331 | **2,117** |
 
 ### Reading a new prompt
 
