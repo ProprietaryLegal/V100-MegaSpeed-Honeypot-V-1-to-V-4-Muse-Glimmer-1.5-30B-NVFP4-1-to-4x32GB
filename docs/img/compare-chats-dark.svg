@@ -1,101 +1,101 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="378" viewBox="0 0 880 378" role="img" aria-labelledby="t d">
 <title id="t">Several chats together, tokens a second</title><desc id="d">The writing speeds of all chats added up, this build and 1CatRT v2.1.0, for 1 to 16 chats on one, two and four cards.</desc>
-<rect width="100%" height="100%" fill="#1a1a19"/>
+<rect width="100%" height="100%" fill="#00274c"/>
 <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
-<text x="24.0" y="34.0" text-anchor="start" font-size="19" font-weight="600" fill="#fcfcfb">Several chats together, tokens a second</text>
-<text x="24.0" y="54.0" text-anchor="start" font-size="13" font-weight="400" fill="#c2c3bc">The same cards at the same power limit, 200 W a card. Each panel has its own scale.</text>
-<rect x="24.0" y="68.0" width="14.0" height="10.0" rx="2" fill="#ff8754"></rect>
-<text x="45.0" y="78.0" text-anchor="start" font-size="14" font-weight="600" fill="#fcfcfb">This build</text>
-<rect x="140.0" y="68.0" width="14.0" height="10.0" rx="2" fill="#7c7f78"></rect>
-<text x="161.0" y="78.0" text-anchor="start" font-size="14" font-weight="400" fill="#c2c3bc">1CatRT v2.1.0</text>
-<text x="24.0" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#fcfcfb">One card</text>
-<path d="M68.0 306.0 L239.3 306.0" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="58.0" y="311.0" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">0</text>
-<path d="M68.0 271.6 L239.3 271.6" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="58.0" y="276.6" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">50</text>
-<path d="M68.0 237.2 L239.3 237.2" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="58.0" y="242.2" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">100</text>
-<path d="M68.0 202.8 L239.3 202.8" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="58.0" y="207.8" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">150</text>
-<path d="M68.0 168.4 L239.3 168.4" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="58.0" y="173.4" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">200</text>
-<path d="M68.0 134.0 L239.3 134.0" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="58.0" y="139.0" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">250</text>
-<text x="68.0" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">1</text>
-<text x="153.7" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">2</text>
-<text x="239.3" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">4</text>
-<text x="153.7" y="350.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">Chats at once</text>
-<path d="M68.0 267.3 L153.7 229.7 L239.3 169.7" stroke="#7c7f78" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
-<circle cx="68.0" cy="267.3" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="153.7" cy="229.7" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="239.3" cy="169.7" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<path d="M68.0 253.2 L153.7 218.2 L239.3 147.9" stroke="#ff8754" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
-<circle cx="68.0" cy="253.2" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="153.7" cy="218.2" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="239.3" cy="147.9" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<text x="249.3" y="174.7" text-anchor="start" font-size="14" font-weight="400" fill="#c2c3bc">198</text>
-<text x="249.3" y="152.9" text-anchor="start" font-size="14" font-weight="600" fill="#fcfcfb">230</text>
-<text x="309.3" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#fcfcfb">Two cards</text>
-<path d="M353.3 306.0 L524.7 306.0" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="343.3" y="311.0" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">0</text>
-<path d="M353.3 271.6 L524.7 271.6" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="343.3" y="276.6" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">200</text>
-<path d="M353.3 237.2 L524.7 237.2" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="343.3" y="242.2" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">400</text>
-<path d="M353.3 202.8 L524.7 202.8" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="343.3" y="207.8" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">600</text>
-<path d="M353.3 168.4 L524.7 168.4" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="343.3" y="173.4" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">800</text>
-<path d="M353.3 134.0 L524.7 134.0" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="343.3" y="139.0" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">1,000</text>
-<text x="353.3" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">1</text>
-<text x="396.2" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">2</text>
-<text x="439.0" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">4</text>
-<text x="481.8" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">8</text>
-<text x="524.7" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">16</text>
-<text x="439.0" y="350.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">Chats at once</text>
-<path d="M353.3 289.2 L396.2 274.1 L439.0 247.2 L481.8 214.1 L524.7 177.9" stroke="#7c7f78" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
-<circle cx="353.3" cy="289.2" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="396.2" cy="274.1" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="439.0" cy="247.2" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="481.8" cy="214.1" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="524.7" cy="177.9" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<path d="M353.3 283.2 L396.2 267.2 L439.0 236.6 L481.8 199.2 L524.7 168.2" stroke="#ff8754" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
-<circle cx="353.3" cy="283.2" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="396.2" cy="267.2" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="439.0" cy="236.6" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="481.8" cy="199.2" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="524.7" cy="168.2" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<text x="534.7" y="182.9" text-anchor="start" font-size="14" font-weight="400" fill="#c2c3bc">745</text>
-<text x="534.7" y="165.9" text-anchor="start" font-size="14" font-weight="600" fill="#fcfcfb">801</text>
-<text x="594.7" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#fcfcfb">Four cards</text>
-<path d="M638.7 306.0 L810.0 306.0" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="628.7" y="311.0" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">0</text>
-<path d="M638.7 248.7 L810.0 248.7" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="628.7" y="253.7" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">500</text>
-<path d="M638.7 191.3 L810.0 191.3" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="628.7" y="196.3" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">1,000</text>
-<path d="M638.7 134.0 L810.0 134.0" stroke="#424541" stroke-width="1" fill="none"/>
-<text x="628.7" y="139.0" text-anchor="end" font-size="13" font-weight="400" fill="#c2c3bc">1,500</text>
-<text x="638.7" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">1</text>
-<text x="681.5" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">2</text>
-<text x="724.3" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">4</text>
-<text x="767.2" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">8</text>
-<text x="810.0" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">16</text>
-<text x="724.3" y="350.0" text-anchor="middle" font-size="13" font-weight="400" fill="#c2c3bc">Chats at once</text>
-<path d="M638.7 287.4 L681.5 270.0 L724.3 243.9 L767.2 210.9 L810.0 177.1" stroke="#7c7f78" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
-<circle cx="638.7" cy="287.4" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="681.5" cy="270.0" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="724.3" cy="243.9" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="767.2" cy="210.9" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="810.0" cy="177.1" r="4.5" fill="#7c7f78" stroke="#1a1a19" stroke-width="2"/>
-<path d="M638.7 278.1 L681.5 259.9 L724.3 229.1 L767.2 192.5 L810.0 160.8" stroke="#ff8754" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
-<circle cx="638.7" cy="278.1" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="681.5" cy="259.9" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="724.3" cy="229.1" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="767.2" cy="192.5" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<circle cx="810.0" cy="160.8" r="4.5" fill="#ff8754" stroke="#1a1a19" stroke-width="2"/>
-<text x="820.0" y="182.1" text-anchor="start" font-size="14" font-weight="400" fill="#c2c3bc">1,124</text>
-<text x="820.0" y="165.1" text-anchor="start" font-size="14" font-weight="600" fill="#fcfcfb">1,266</text>
+<text x="24.0" y="34.0" text-anchor="start" font-size="19" font-weight="600" fill="#ffffff">Several chats together, tokens a second</text>
+<text x="24.0" y="54.0" text-anchor="start" font-size="13" font-weight="400" fill="#b9cbe0">The same cards at the same power limit, 200 W a card. Each panel has its own scale.</text>
+<rect x="24.0" y="68.0" width="14.0" height="10.0" rx="2" fill="#ffcb05"></rect>
+<text x="45.0" y="78.0" text-anchor="start" font-size="14" font-weight="600" fill="#ffffff">This build</text>
+<rect x="140.0" y="68.0" width="14.0" height="10.0" rx="2" fill="#6e93ba"></rect>
+<text x="161.0" y="78.0" text-anchor="start" font-size="14" font-weight="400" fill="#b9cbe0">1CatRT v2.1.0</text>
+<text x="24.0" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#ffffff">One card</text>
+<path d="M68.0 306.0 L239.3 306.0" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="58.0" y="311.0" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">0</text>
+<path d="M68.0 271.6 L239.3 271.6" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="58.0" y="276.6" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">50</text>
+<path d="M68.0 237.2 L239.3 237.2" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="58.0" y="242.2" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">100</text>
+<path d="M68.0 202.8 L239.3 202.8" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="58.0" y="207.8" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">150</text>
+<path d="M68.0 168.4 L239.3 168.4" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="58.0" y="173.4" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">200</text>
+<path d="M68.0 134.0 L239.3 134.0" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="58.0" y="139.0" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">250</text>
+<text x="68.0" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">1</text>
+<text x="153.7" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">2</text>
+<text x="239.3" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">4</text>
+<text x="153.7" y="350.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">Chats at once</text>
+<path d="M68.0 267.3 L153.7 229.7 L239.3 169.7" stroke="#6e93ba" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="267.3" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="153.7" cy="229.7" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="239.3" cy="169.7" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<path d="M68.0 253.2 L153.7 218.2 L239.3 147.9" stroke="#ffcb05" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="68.0" cy="253.2" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="153.7" cy="218.2" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="239.3" cy="147.9" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<text x="249.3" y="174.7" text-anchor="start" font-size="14" font-weight="400" fill="#b9cbe0">198</text>
+<text x="249.3" y="152.9" text-anchor="start" font-size="14" font-weight="600" fill="#ffffff">230</text>
+<text x="309.3" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#ffffff">Two cards</text>
+<path d="M353.3 306.0 L524.7 306.0" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="343.3" y="311.0" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">0</text>
+<path d="M353.3 271.6 L524.7 271.6" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="343.3" y="276.6" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">200</text>
+<path d="M353.3 237.2 L524.7 237.2" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="343.3" y="242.2" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">400</text>
+<path d="M353.3 202.8 L524.7 202.8" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="343.3" y="207.8" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">600</text>
+<path d="M353.3 168.4 L524.7 168.4" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="343.3" y="173.4" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">800</text>
+<path d="M353.3 134.0 L524.7 134.0" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="343.3" y="139.0" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">1,000</text>
+<text x="353.3" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">1</text>
+<text x="396.2" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">2</text>
+<text x="439.0" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">4</text>
+<text x="481.8" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">8</text>
+<text x="524.7" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">16</text>
+<text x="439.0" y="350.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">Chats at once</text>
+<path d="M353.3 289.2 L396.2 274.1 L439.0 247.2 L481.8 214.1 L524.7 177.9" stroke="#6e93ba" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="353.3" cy="289.2" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="396.2" cy="274.1" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="439.0" cy="247.2" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="481.8" cy="214.1" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="524.7" cy="177.9" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<path d="M353.3 283.2 L396.2 267.2 L439.0 236.6 L481.8 199.2 L524.7 168.2" stroke="#ffcb05" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="353.3" cy="283.2" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="396.2" cy="267.2" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="439.0" cy="236.6" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="481.8" cy="199.2" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="524.7" cy="168.2" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<text x="534.7" y="182.9" text-anchor="start" font-size="14" font-weight="400" fill="#b9cbe0">745</text>
+<text x="534.7" y="165.9" text-anchor="start" font-size="14" font-weight="600" fill="#ffffff">801</text>
+<text x="594.7" y="110.0" text-anchor="start" font-size="15" font-weight="600" fill="#ffffff">Four cards</text>
+<path d="M638.7 306.0 L810.0 306.0" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="628.7" y="311.0" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">0</text>
+<path d="M638.7 248.7 L810.0 248.7" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="628.7" y="253.7" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">500</text>
+<path d="M638.7 191.3 L810.0 191.3" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="628.7" y="196.3" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">1,000</text>
+<path d="M638.7 134.0 L810.0 134.0" stroke="#1f4b7a" stroke-width="1" fill="none"/>
+<text x="628.7" y="139.0" text-anchor="end" font-size="13" font-weight="400" fill="#b9cbe0">1,500</text>
+<text x="638.7" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">1</text>
+<text x="681.5" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">2</text>
+<text x="724.3" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">4</text>
+<text x="767.2" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">8</text>
+<text x="810.0" y="328.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">16</text>
+<text x="724.3" y="350.0" text-anchor="middle" font-size="13" font-weight="400" fill="#b9cbe0">Chats at once</text>
+<path d="M638.7 287.4 L681.5 270.0 L724.3 243.9 L767.2 210.9 L810.0 177.1" stroke="#6e93ba" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="638.7" cy="287.4" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="681.5" cy="270.0" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="724.3" cy="243.9" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="767.2" cy="210.9" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<circle cx="810.0" cy="177.1" r="4.5" fill="#6e93ba" stroke="#00274c" stroke-width="2"/>
+<path d="M638.7 278.1 L681.5 259.9 L724.3 229.1 L767.2 192.5 L810.0 160.8" stroke="#ffcb05" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="638.7" cy="278.1" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="681.5" cy="259.9" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="724.3" cy="229.1" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="767.2" cy="192.5" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<circle cx="810.0" cy="160.8" r="4.5" fill="#ffcb05" stroke="#00274c" stroke-width="2"/>
+<text x="820.0" y="182.1" text-anchor="start" font-size="14" font-weight="400" fill="#b9cbe0">1,124</text>
+<text x="820.0" y="165.1" text-anchor="start" font-size="14" font-weight="600" fill="#ffffff">1,266</text>
 </g>
 </svg>

@@ -22,13 +22,12 @@ class Theme(NamedTuple):
     grid: str
     ours: str
     base: str
-    cards: dict[int, str]   # one hue, darker (on dark paper: lighter) with more cards
+    cards: dict[int, str]   # lighter with more cards
 
 
-THEMES = {
-    "light": Theme("#fcfcfb", "#1a1a19", "#575954", "#e3e3df", "#d95728", "#a4a7a0", {1: "#eda184", 2: "#e07247", 4: "#b5421a", 8: "#6f2409"}),
-    "dark": Theme("#1a1a19", "#fcfcfb", "#c2c3bc", "#424541", "#ff8754", "#7c7f78", {1: "#8a4a30", 2: "#c4623a", 4: "#ff8f5e", 8: "#ffc9b0"}),
-}
+# PLI Labs' maize and blue, the same on a light and on a dark page
+MAIZE_AND_BLUE = Theme("#00274c", "#ffffff", "#b9cbe0", "#1f4b7a", "#ffcb05", "#6e93ba", {1: "#3e7cc0", 2: "#8cc0f0", 4: "#ffcb05", 8: "#ffffff"})
+THEMES = {"light": MAIZE_AND_BLUE, "dark": MAIZE_AND_BLUE}
 KINDS = ("prose", "law", "code", "reasoning")
 WORDS = {1: "1 card", 2: "2 cards", 4: "4 cards", 8: "8 cards"}
 PANELS = {1: "One card", 2: "Two cards", 4: "Four cards"}
