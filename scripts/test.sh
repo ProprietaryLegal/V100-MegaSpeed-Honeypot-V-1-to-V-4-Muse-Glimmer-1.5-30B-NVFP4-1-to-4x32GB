@@ -12,6 +12,7 @@ if [[ "${1:-}" == --cards ]]; then
     echo "== test_row_copies"; "$BUILD_DIR/cpp/test_row_copies"
     echo "== test_exchange_rounds"; "$BUILD_DIR/cpp/test_exchange_rounds" --tp "$TP"
 else
+    python3 -I -B tools/test_model.py
     export CUDA_VISIBLE_DEVICES='' ONECAT_BACKEND_LIB_DIR="$BUILD_DIR/cpp"
     layout=(test_nvfp4_ahead test_nvfp4_gated_receive test_nvfp4_split_rows test_gqa_round test_gqa_round_tp2 test_gqa_one test_gqa_tree test_gqa_tree_tp2 test_gqa_tree_one test_local_sandwich test_draft_round test_projected_head test_tp2_word test_prompt_attention)
     build "${layout[@]}"

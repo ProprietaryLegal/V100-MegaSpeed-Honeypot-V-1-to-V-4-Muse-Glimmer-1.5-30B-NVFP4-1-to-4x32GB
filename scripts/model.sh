@@ -18,7 +18,8 @@ get() {  # get REPOSITORY REVISION FOLDER LIST GIGABYTES
         mv "$folder/$file.part" "$folder/$file"
     done < "$list"
     echo "Checking $repo."
-    (cd "$folder" && sha256sum --quiet -c "$ROOT/$list")
+    (cd "$folder" && sha256sum --quiet -c "$ROOT/$list") ||
+        { echo "A file in $folder is not the published one (named above). Delete that file and run scripts/model.sh again." >&2; exit 1; }
 }
 get meta-models/Muse-Glimmer-1.5-30B-NVFP4 10be8b0abc62ea899ac715f7d9ad29517b203604 "$MODEL_DIR" config/model.sha256 18
 get meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant 29586efd3008f8df8f0c6fd573ec283e3cd85e43 "$DRAFTER_DIR" config/drafter.sha256 2
