@@ -26,7 +26,6 @@ Paths are under `engine/crates/onecat-models/src/`, `engine/crates/onecat-engine
 | `LASTKV` | `muse_glimmer/mod.rs`; `muse_glimmer/types.rs` (`ends_with_kv`), `muse_glimmer/runner.rs` (`takes_passes_without_words`), `muse_glimmer/layers.rs`, `muse_glimmer/parts.rs` | none of its own | Rust tests |
 | `DFSKIP` | `muse_glimmer/mod.rs`, `muse_glimmer/dflash2.rs`, `blocks/dflash2/own_rows.rs`; the places come from `scheduler/tail_snapshot.rs` (`places_to_write_from`) | none of its own | Rust tests |
 | `SHAREROWS` | `blocks/mg_clock.rs`, `muse_glimmer/layers.rs` (`SHARED_ROUNDS`) | none of its own | Rust tests |
-| `RELAY`, with `RELAY_CUT` (which layers) and `RELAY_PASSES_AS` (one board cuts a prompt as so many boards would) | `engine/relay.rs`, `scheduler/relay_passes.rs`, `muse_glimmer/relay.rs` | none of its own | Rust tests |
 | `MANYHEAD`, `MANYDRAFT` | `blocks/mg_clock.rs`, `blocks/dflash2/head.rs`, `blocks/dflash2/columns.rs` | the kernels of `HEAD` and `DRAFTER` with a second block index | `test_projected_head`, `test_draft_round` |
 | `SEVERAL` | `sm70/kernels/gemm/nvfp4_split_rows.cuh` | the same file | `test_nvfp4_split_rows` |
 | `BEST` | `blocks/mg_clock.rs`, `muse_glimmer/words.rs` | 1CatRT's `onecat_local_argmax_remap_fp16` and `onecat_comm_top1x_argmax` | `test_tp2_word` |
@@ -40,7 +39,6 @@ Paths are under `engine/crates/onecat-models/src/`, `engine/crates/onecat-engine
 - **A kernel gives a row the same bits whoever is beside it.** Chats share history, and a draft is checked in a batch and later read again alone. Each kernel test compares every row at every place among 1 to 8.
 - **Count the drafts in the engine's price list only where the drafter made them.** Copied drafts taught it a wrong price once, and sampled essays became 3 to 4 % slower.
 - **The rows of a tree are not words that follow each other.** Log-probabilities, penalties, bias and grammar masks are applied row by row, so a chat that asks for one of them keeps a chain (`scheduler/policy.rs`, `width_is_chosen`). Whoever loosens that must mend these first.
-- **Large copies between two boards go in pieces of 64 KB, none across a multiple of it.** On our machine one way between boards delivers damaged words in larger pieces. `RELAY` keeps to that everywhere.
 - **Ask a second question before you trust a memory plan.** On one card the engine left one place for the state of a chat. The state behind the answer took the place of the one that the next question starts from, and every question read the whole chat again. No answer was wrong, so only the clock showed it. `tools/bench.py run --turns 900` fails when it happens.
 - **Ask the third question too.** With two places, both could be held at the moment when a new question was planned, and its state was never saved. Each later question then read a little more again. The engine now gives a state its place when the pass is done (`prompt_saves_of`).
 - **Power is the limit, not the clock.** A kernel that moves less data gains twice.

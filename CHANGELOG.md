@@ -1,5 +1,9 @@
 # Changes
 
+## December 30, 2026: one, two and four cards
+
+- This build is for one, two and four cards now and is called **V100 Megaspeed Honeypot V-1 to V-4**. Eight cards are taken out of the pages, the settings and the scripts. The engine's source is the same.
+
 ## December 29, 2026: a download that came out wrong
 
 - `scripts/model.sh` says what to do when a file does not match its checksum: delete it and run the script again. Before, it stopped at the same file every time without a word about the way out. `tools/test_model.py` tests it.

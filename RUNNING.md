@@ -2,9 +2,9 @@
 
 ## What you need
 
-- **One, two, four or eight Tesla V100 with 32 GB.** Two or four must reach each other over NVLink: `nvidia-smi topo -m` shows `NV1` or `NV2` between them. Eight are two such boards; between the boards PCIe is enough.
+- **One, two or four Tesla V100 with 32 GB.** Two or four must reach each other over NVLink: `nvidia-smi topo -m` shows `NV1` or `NV2` between them.
 - Linux on x86-64 (we use Ubuntu 24.04), NVIDIA driver 525 to 580 (we use 580, the last branch for these cards), 24 GB of free memory.
-- 45 GB of disk: 19 GB for the model and the drafter and as much for the weights packed for the cards. Each further number of cards (1, 2, 4) has a pack of its own, 20 GB more. Eight cards use the one for four.
+- 45 GB of disk: 19 GB for the model and the drafter and as much for the weights packed for the cards. Each further number of cards (1, 2, 4) has a pack of its own, 20 GB more.
 - To build: the [CUDA toolkit 12.8](https://developer.nvidia.com/cuda-12-8-0-download-archive), CMake 3.20 or newer, Ninja, g++ (we use 13) with OpenMP, and Rust with `rustup` (it fetches version 1.95.0 by itself). Python 3.10 or newer for the checks and the speed test; the server does not need it.
 
 ## The steps
@@ -20,7 +20,7 @@
 | `scripts/check.sh` | Asks a sum, a tool call, the colours of a picture and a name hidden in front of a long text. |
 | `scripts/status.sh`, `scripts/stop.sh` | Is it running; end it. |
 
-## One, two, four or eight cards
+## One, two or four cards
 
 The cards you name decide. Use the same setting for every step.
 
@@ -28,7 +28,6 @@ The cards you name decide. Use the same setting for every step.
 CUDA_VISIBLE_DEVICES=0 scripts/start.sh                        # one card
 CUDA_VISIBLE_DEVICES=0,1 scripts/start.sh                      # two cards of a board
 scripts/start.sh                                               # four cards of a board: 0,1,2,3
-CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 scripts/start.sh          # two boards; the four named first write, all eight read long prompts
 ```
 
 A new number of cards needs its pack once: run `scripts/model.sh` with the same setting before. Several servers beside each other each get their own cards and port:
@@ -53,7 +52,7 @@ Set them in the shell, the same for every step.
 | `PORT` | `18052` | where it listens, on this machine only |
 | `ONECAT_VISION` | on | `0` leaves out the pictures. One card then has room for 323,760 tokens of chat instead of 87,888 and can write eight chats at once (`--max-concurrency 8`) |
 
-Words after `scripts/start.sh` go to the server. Useful ones: `--max-concurrency 8`, `--prefill-chunk 8192` (reads a long prompt 3.3 to 4.5 % faster on four cards; 15 % less room for chats, and other chats wait twice as long for each pass), `--default-greedy`, `--api-key WORD`. `~/.local/share/v100-muse/build/cargo/release/onecat serve --help` lists them all. A line taken out of `config/switches-4` (or `-1`, `-2`, `-8`) gives 1Cat's own path for that part.
+Words after `scripts/start.sh` go to the server. Useful ones: `--max-concurrency 8`, `--prefill-chunk 8192` (reads a long prompt 3.3 to 4.5 % faster on four cards; 15 % less room for chats, and other chats wait twice as long for each pass), `--default-greedy`, `--api-key WORD`. `~/.local/share/v100-muse/build/cargo/release/onecat serve --help` lists them all. A line taken out of `config/switches-4` (or `-1`, `-2`) gives 1Cat's own path for that part.
 
 ## Talking to it
 

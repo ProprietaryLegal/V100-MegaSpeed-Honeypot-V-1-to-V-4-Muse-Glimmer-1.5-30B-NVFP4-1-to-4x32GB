@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gets Meta's model and drafter at pinned revisions, checks every file, and packs both for the number of cards in CUDA_VISIBLE_DEVICES into $PACK_DIR.
-# A pack fits one cut: 1, 2 or 4 cards (eight cards use the one for four). For another number run this again; what is there is not fetched again.
+# A pack fits one cut: 1, 2 or 4 cards. For another number run this again; what is there is not fetched again.
 # Goes on where it stopped. The server reads the pack and the small files of the model.
 source "$(dirname "$0")/env.sh"
 [[ -x "$ONECAT" ]] || { echo 'Run scripts/build.sh first.' >&2; exit 1; }

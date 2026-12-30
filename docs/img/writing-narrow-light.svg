@@ -4,7 +4,7 @@
 <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
 <text x="24.0" y="34.0" text-anchor="start" font-size="16" font-weight="600" fill="#ffffff">Writing in one chat, tokens a second</text>
 <text x="24.0" y="54.0" text-anchor="start" font-size="13" font-weight="400" fill="#b9cbe0">V100-SXM2 32 GB at a power limit of 200 W a card,</text>
-<text x="24.0" y="71.0" text-anchor="start" font-size="13" font-weight="400" fill="#b9cbe0">temperature 1. Eight cards write as fast as four.</text>
+<text x="24.0" y="71.0" text-anchor="start" font-size="13" font-weight="400" fill="#b9cbe0">temperature 1</text>
 <rect x="24.0" y="85.0" width="14.0" height="10.0" rx="2" fill="#3e7cc0"></rect>
 <text x="45.0" y="95.0" text-anchor="start" font-size="13" font-weight="600" fill="#ffffff">1 card</text>
 <rect x="109.6" y="85.0" width="14.0" height="10.0" rx="2" fill="#8cc0f0"></rect>

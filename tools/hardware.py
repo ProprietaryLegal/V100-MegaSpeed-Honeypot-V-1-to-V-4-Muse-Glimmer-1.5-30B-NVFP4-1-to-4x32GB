@@ -1,4 +1,4 @@
-"""hardware.py : the cards of CUDA_VISIBLE_DEVICES (1, 2, 4 or 8), the links between them, the disks, the memory and the port. It only looks and changes nothing.
+"""hardware.py : the cards of CUDA_VISIBLE_DEVICES (1, 2 or 4), the links between them, the disks, the memory and the port. It only looks and changes nothing.
 
 --start : the same without the disks, for scripts/start.sh"""
 from __future__ import annotations
@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORDS = {1: "one", 2: "two", 4: "four", 8: "eight"}
+WORDS = {1: "one", 2: "two", 4: "four"}
 
 
 def ask(*words: str) -> str:
@@ -28,7 +28,7 @@ def cards() -> list[int]:
     rows = [[w.strip() for w in row] for row in csv.reader(ask("--query-gpu=index,uuid,name,memory.total,memory.used,driver_version", "--format=csv,noheader,nounits").splitlines())]
     wanted = [w for w in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if w]
     if len(set(wanted)) != len(wanted) or len(wanted) not in WORDS:
-        raise SystemExit("Set CUDA_VISIBLE_DEVICES to one, two, four or eight different cards, for example 0,1,2,3.")
+        raise SystemExit("Set CUDA_VISIBLE_DEVICES to one, two or four different cards, for example 0,1,2,3.")
     known = {key: row for row in rows for key in (row[0], row[1])}
     if any(w not in known for w in wanted):
         raise SystemExit("A card of CUDA_VISIBLE_DEVICES is not there. See nvidia-smi -L.")
@@ -44,17 +44,16 @@ def cards() -> list[int]:
 
 
 def links(found: list[int]) -> None:
-    """Every card of a board must reach every other one of it over NVLink. Eight cards are two boards."""
+    """Every card must reach every other one over NVLink."""
     if len(found) == 1:
         return
     rows = [line.split() for line in ask("topo", "-m").splitlines() if line.strip()]
     columns = [w for w in rows[0] if re.fullmatch(r"GPU\d+", w)]
     way = {row[0]: dict(zip(columns, row[1:])) for row in rows[1:] if row[0] in columns}
-    for board in (found[:4], found[4:]):
-        for i, a in enumerate(board):
-            for b in board[i + 1:]:
-                if not way.get(f"GPU{a}", {}).get(f"GPU{b}", "").startswith("NV"):
-                    raise SystemExit(f"Cards {a} and {b} have no NVLink between them. Choose cards of one board" + ("; with eight, name the four of one board first." if len(found) == 8 else "."))
+    for i, a in enumerate(found):
+        for b in found[i + 1:]:
+            if not way.get(f"GPU{a}", {}).get(f"GPU{b}", "").startswith("NV"):
+                raise SystemExit(f"Cards {a} and {b} have no NVLink between them. Choose cards of one board.")
 
 
 def room(starting: bool) -> None:
@@ -87,7 +86,7 @@ def main() -> None:
     found = cards()
     links(found)
     room(starting)
-    print(f"Card{'s' if len(found) > 1 else ''} {', '.join(map(str, found))}: {WORDS[len(found)]} idle V100{'s' if len(found) > 1 else ''} with 32 GB" + (", NVLink between all of them." if len(found) in (2, 4) else ", two boards with NVLink inside each." if len(found) == 8 else "."))
+    print(f"Card{'s' if len(found) > 1 else ''} {', '.join(map(str, found))}: {WORDS[len(found)]} idle V100{'s' if len(found) > 1 else ''} with 32 GB" + (", NVLink between all of them." if len(found) > 1 else "."))
     if not starting:
         print("Disk, memory and port are fine.")
 

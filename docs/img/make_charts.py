@@ -26,10 +26,10 @@ class Theme(NamedTuple):
 
 
 # PLI Labs' maize and blue, the same on a light and on a dark page
-MAIZE_AND_BLUE = Theme("#00274c", "#ffffff", "#b9cbe0", "#1f4b7a", "#ffcb05", "#6e93ba", {1: "#3e7cc0", 2: "#8cc0f0", 4: "#ffcb05", 8: "#ffffff"})
+MAIZE_AND_BLUE = Theme("#00274c", "#ffffff", "#b9cbe0", "#1f4b7a", "#ffcb05", "#6e93ba", {1: "#3e7cc0", 2: "#8cc0f0", 4: "#ffcb05"})
 THEMES = {"light": MAIZE_AND_BLUE, "dark": MAIZE_AND_BLUE}
 KINDS = ("prose", "law", "code", "reasoning")
-WORDS = {1: "1 card", 2: "2 cards", 4: "4 cards", 8: "8 cards"}
+WORDS = {1: "1 card", 2: "2 cards", 4: "4 cards"}
 PANELS = {1: "One card", 2: "Two cards", 4: "Four cards"}
 POWER = "V100-SXM2 32 GB at a power limit of 200 W a card"
 BOTH = "The same cards at the same power limit, 200 W a card. Each panel has its own scale."
@@ -130,9 +130,8 @@ def reading(theme: Theme, width: int, ours: Engines, base: Engines) -> Chart:
         # A length that was measured on fewer cards only has no bar for more; one that no chat on so few cards can hold says so.
         bars = [(n, ours[n].mean(f"read {s}", "read_per_s")) for n in cards if s in ours[n].sizes("read") or s > max(ours[n].sizes("read"))]
         rows.append((next(v for n in cards if (v := ours[n].mean(f"read {s}", "tokens"))), bars))
-    below = f"{POWER}, the second board of eight at 185 W"
-    y = head(below, width)
-    c = Chart(theme, width, y + 26 + sum(18 * len(b) + 14 for _, b in rows), "Reading a new prompt, tokens a second", below, "Tokens a second for each length of the prompt on one, two, four and eight cards.")
+    y = head(POWER, width)
+    c = Chart(theme, width, y + 26 + sum(18 * len(b) + 14 for _, b in rows), "Reading a new prompt, tokens a second", POWER, "Tokens a second for each length of the prompt on one, two and four cards.")
     c.key(y, by_cards(theme, cards))
     y += 24
     left = 132 if c.wide else 78
@@ -156,7 +155,7 @@ def writing(theme: Theme, width: int, ours: Engines, base: Engines) -> Chart:
     get = lambda n, k, t: ours[n].mean(f"write {k} {t} 1", "write_per_s") or 0
     top = max(get(n, k, t) for n in cards for k in KINDS for t in contexts)
     panel = 34 + len(KINDS) * (18 * len(cards) + 14)
-    below = f"{POWER}, temperature 1. Eight cards write as fast as four."
+    below = f"{POWER}, temperature 1"
     y0 = head(below, width)
     c = Chart(theme, width, y0 + 18 + panel * (1 if wide else len(contexts)), "Writing in one chat, tokens a second", below, "Tokens a second by kind of text and length of the chat on one, two and four cards.")
     c.key(y0, by_cards(theme, cards))
@@ -209,9 +208,8 @@ def chats(theme: Theme, width: int, ours: Engines, base: Engines) -> Chart:
     cards = [n for n in ours if ours[n].sizes("together")]
     ticks, wide = sorted({s for n in cards for s in ours[n].sizes("together")}), width > 600
     get = lambda n, s: ours[n].mean(f"together {s}", "write_per_s") or 0
-    below = f"{POWER}. Eight cards are two servers of four, the second at 185 W."
-    y0 = head(below, width)
-    c = Chart(theme, width, y0 + (330 if wide else 630), "Several chats at once, tokens a second", below, "On one, two, four and eight cards: the writing speeds of all chats added up, and the speed of each chat, for 1 to 16 chats at once.")
+    y0 = head(POWER, width)
+    c = Chart(theme, width, y0 + (330 if wide else 630), "Several chats at once, tokens a second", POWER, "On one, two and four cards: the writing speeds of all chats added up, and the speed of each chat, for 1 to 16 chats at once.")
     c.key(y0, by_cards(theme, cards))
     span = (width - 48 - 28) / 2 if wide else width - 48
     for p, (name, of) in enumerate((("All chats together", lambda v, s: v), ("Each chat", lambda v, s: v / s))):
@@ -283,12 +281,11 @@ def compare_chats(theme: Theme, width: int, ours: Engines, base: Engines) -> Cha
 
 
 def main() -> None:
-    ours, base = ({n: Figures(f"{name}-{n}") for n in (1, 2, 4, 8)} for name in ("this-build", "1catrt-2.1.0"))
-    pairs = {**ours, 8: Figures("this-build-4+4")}   # eight cards read together in one server; several chats go to two servers
+    ours, base = ({n: Figures(f"{name}-{n}") for n in (1, 2, 4)} for name in ("this-build", "1catrt-2.1.0"))
     for name, theme in THEMES.items():
         for narrow, width in (("", 880), ("-narrow", 420)):
             for draw in (reading, writing, chats, compare_writing, compare_reading, compare_quoting, compare_chats):
-                draw(theme, width, pairs if draw is chats else ours, base).save(f"{draw.__name__.replace('_', '-')}{narrow}-{name}")
+                draw(theme, width, ours, base).save(f"{draw.__name__.replace('_', '-')}{narrow}-{name}")
 
 
 if __name__ == "__main__":

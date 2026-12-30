@@ -3,7 +3,6 @@
 #   CUDA_VISIBLE_DEVICES=0 scripts/start.sh                      one card
 #   CUDA_VISIBLE_DEVICES=0,1 scripts/start.sh                    two cards
 #   scripts/start.sh                                             four cards of one board, 0,1,2,3
-#   CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 scripts/start.sh        two boards read together, the first four cards write
 # Several servers beside each other: give each its own cards and its own PORT.
 source "$(dirname "$0")/env.sh"
 p=$(server_pid)

@@ -1,12 +1,12 @@
-# V100 Megaspeed Honeypot V-1 to V-8: Muse Glimmer 1.5 30B
+# V100 Megaspeed Honeypot V-1 to V-4: Muse Glimmer 1.5 30B
 
-![V100 Megaspeed Honeypot V-1 to V-8, Muse Glimmer 1.5 on one to eight V100s: eight cards read a 30K prompt at 7,956 tokens a second, four write 380 on code in one chat, eight write 2,113 on code in 16, and a next turn begins after 0.27 seconds](docs/img/banner.png)
+![V100 Megaspeed Honeypot V-1 to V-4, Muse Glimmer 1.5 on one, two or four V100s: four cards read a 30K prompt at 4,602 tokens a second, write 380 on code in one chat, have room for 1.7 million tokens of chats, and a next turn begins after 0.31 seconds](docs/img/banner.png)
 
-**Meta's 30B model on one, two, four or eight Tesla V100s from 2018** · Nick Mermiges, Esq., [PLI Labs](https://proprietarylegal.com/labs.html)
+**Meta's 30B model on one, two or four Tesla V100s from 2018** · Nick Mermiges, Esq., [PLI Labs](https://proprietarylegal.com/labs.html)
 
 The number is the number of cards. Until December 28, 2026 its name had no number. Old links lead here.
 
-**Since December 29, 2026 this model also runs on [our own engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine), on one, two or four cards.** For those, start there; for eight cards, stay here. This page is the build on 1CatRT.
+**Since December 29, 2026 this model also runs on [our own engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine), on one, two or four cards.** Start there. This page is the build on 1CatRT.
 
 **Four cards write one chat at 240 to 460 tokens a second, 16 chats together at 1,270, and read a prompt at up to 4,900.** One card is enough to run it.
 
@@ -15,11 +15,10 @@ The number is the number of cards. Until December 28, 2026 its name had no numbe
 | **One** | **106** | **230** in 4 chats | **1,292** | 87,888 |
 | **Two** | **196** | **801** in 16 chats | **2,480** | 1,050,560 |
 | **Four** | **329** | **1,266** in 16 chats | **4,602** | 1,690,384 |
-| **Eight** (two boards) | **329** | **1,993** in 16 chats | **7,956** | 1,653,344 |
 
 One chat: the mean of prose, law, code and reasoning in a chat of about 1,000 tokens at temperature 1, the model's own setting. The picture above shows code at temperature 0.
 
-This is Meta's [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4) in Meta's own NVFP4 weights with Meta's drafter, served by [1CatRT](https://github.com/1CatAI/1CatRT) with 24 switches on top, all but one of them ours. It reads text and pictures and calls tools.
+This is Meta's [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4) in Meta's own NVFP4 weights with Meta's drafter, served by [1CatRT](https://github.com/1CatAI/1CatRT) with 23 switches on top, all but one of them ours. It reads text and pictures and calls tools.
 
 [Run it](RUNNING.md) · [What we changed and what it gained](docs/kernels.md) · [Compared with 1CatRT](#compared-with-1catrt) · [What is left to do](ROADMAP.md) · [Credits](CREDITS.md)
 
@@ -32,10 +31,10 @@ This is Meta's [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Gl
 
 ## Run it
 
-You need Linux on x86-64, one, two, four or eight Tesla V100 with 32 GB (NVLink between those of a board), 24 GB of free memory, 45 GB of disk, NVIDIA driver 525 to 580, the CUDA 12.8 toolkit, CMake, Ninja, g++ and Rust.
+You need Linux on x86-64, one, two or four Tesla V100 with 32 GB (NVLink between them), 24 GB of free memory, 45 GB of disk, NVIDIA driver 525 to 580, the CUDA 12.8 toolkit, CMake, Ninja, g++ and Rust.
 
 ```bash
-git clone https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-1-to-V-8-Muse-Glimmer-1.5-30B-NVFP4-1-to-8x32GB.git honeypot
+git clone https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-V-1-to-V-4-Muse-Glimmer-1.5-30B-NVFP4-1-to-4x32GB.git honeypot
 cd honeypot
 scripts/install.sh                                # four cards: 0,1,2,3
 CUDA_VISIBLE_DEVICES=0,1 scripts/install.sh       # or two, or one: name them
@@ -48,7 +47,7 @@ curl http://127.0.0.1:18052/v1/chat/completions -H 'Content-Type: application/js
   -d '{"model":"muse-glimmer","messages":[{"role":"user","content":"Why is the sky blue? One sentence."}]}'
 ```
 
-[RUNNING.md](RUNNING.md) has the single steps, eight cards, several servers beside each other, and what to do when something fails.
+[RUNNING.md](RUNNING.md) has the single steps, several servers beside each other, and what to do when something fails.
 
 ## What makes it faster
 
@@ -58,13 +57,12 @@ curl http://127.0.0.1:18052/v1/chat/completions -H 'Content-Type: application/js
 - **Rounds with a temperature multiply by the vocabulary once instead of twice**, and draw their words before the drafter begins.
 - **Text that stands in the chat already is copied as drafts**, up to 15 words a round. The model checks every one.
 - **On four cards, when two chats write at once, a weight is decoded once for both**, and each still gets the numbers that it would get alone.
-- **Eight cards read one long prompt together**: the second board takes a part of the layers and hands its results back.
 
 [docs/kernels.md](docs/kernels.md) has all of them with their gains, and the ones that did not work.
 
 ## Measurements
 
-One machine, December 28, 2026, no other program on the cards. V100-SXM2-32GB, power limit 200 W a card (185 W on the second board), memory clock 1,053 MHz. A V100-SXM2 comes with a limit of 300 W. Every figure is the mean of two runs, and all of them are in [docs/results](docs/results). The prompts are source files of Python's standard library; none was read twice. `scripts/bench.sh` repeats it.
+One machine, December 28, 2026, no other program on the cards. V100-SXM2-32GB, power limit 200 W a card, memory clock 1,053 MHz. A V100-SXM2 comes with a limit of 300 W. Every figure is the mean of two runs, and all of them are in [docs/results](docs/results). The prompts are source files of Python's standard library; none was read twice. `scripts/bench.sh` repeats it.
 
 ### Writing in one chat
 
@@ -106,13 +104,13 @@ Tokens a second while the answer holds a passage of the chat, word for word.
 
 ### Several chats
 
-Each has 4,000 tokens before it writes. They write prose, law, code and reasoning by turns, so a single chat is prose. Temperature 1, the model's own setting. Eight cards are two servers of four here.
+Each has 4,000 tokens before it writes. They write prose, law, code and reasoning by turns, so a single chat is prose. Temperature 1, the model's own setting.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/chats-narrow-dark.svg">
   <source media="(max-width: 600px)" srcset="docs/img/chats-narrow-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/chats-dark.svg">
-  <img alt="Tokens a second of 1 to 16 chats at once on one, two, four and eight cards: all together, and each" src="docs/img/chats-light.svg">
+  <img alt="Tokens a second of 1 to 16 chats at once on one, two and four cards: all together, and each" src="docs/img/chats-light.svg">
 </picture>
 
 <details><summary>The figures, and other ways to share the cards</summary>
@@ -123,38 +121,27 @@ Each has 4,000 tokens before it writes. They write prose, law, code and reasonin
 | Two cards | **132** | **226** | **404** | **621** | **801** |
 | Four cards, one server | **243** | **402** | **671** | **990** | **1,266** |
 | Four cards, two servers of two | **136** | **296** | **538** | **804** | **1,226** |
-| Eight cards, two servers of four | **246** | **520** | **920** | **1,324** | **1,993** |
-| Eight cards, four servers of two | **141** | **300** | **758** | **1,116** | **1,654** |
 
 </details>
 
-When all of them write code, on eight cards as two servers of four (December 29, 2026):
-
-| Tokens a second together, with so many chats | 1 | 2 | 4 | 8 | 16 |
-|---|---:|---:|---:|---:|---:|
-| Temperature 0 | 385 | 729 | 955 | 1,473 | **2,113** |
-| Temperature 1 | 338 | 669 | 944 | 1,331 | **2,117** |
-
 ### Reading a new prompt
-
-Eight cards are one server here.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/reading-narrow-dark.svg">
   <source media="(max-width: 600px)" srcset="docs/img/reading-narrow-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/reading-dark.svg">
-  <img alt="Tokens a second reading a new prompt on one, two, four and eight cards" src="docs/img/reading-light.svg">
+  <img alt="Tokens a second reading a new prompt on one, two and four cards" src="docs/img/reading-light.svg">
 </picture>
 
 <details><summary>The figures</summary>
 
-| Prompt, tokens | One card | Two cards | Four cards | Eight cards | First word, four | First word, eight |
-|---|---:|---:|---:|---:|---:|---:|
-| 1,157 | **1,208** | **2,248** | **3,995** | **4,302** | 0.29 s | 0.28 s |
-| 8,136 | **1,352** | **2,630** | **4,883** | **6,612** | 1.67 s | 1.23 s |
-| 29,952 | **1,292** | **2,480** | **4,602** | **7,956** | 6.52 s | 3.77 s |
-| 49,959 | **1,233** |  |  |  |  |  |
-| 119,846 | too long | **2,070** | **3,952** | **7,205** | 30.3 s | 16.6 s |
+| Prompt, tokens | One card | Two cards | Four cards | First word, four |
+|---|---:|---:|---:|---:|
+| 1,157 | **1,208** | **2,248** | **3,995** | 0.29 s |
+| 8,136 | **1,352** | **2,630** | **4,883** | 1.67 s |
+| 29,952 | **1,292** | **2,480** | **4,602** | 6.52 s |
+| 49,959 | **1,233** |  |  |  |
+| 119,846 | too long | **2,070** | **3,952** | 30.3 s |
 
 </details>
 
@@ -165,16 +152,14 @@ Eight cards are one server here.
 | One | 976 | 31,054 | **1.01 s** |
 | Two | 978 | 31,068 | **0.53 s** |
 | Four | 978 | 31,068 | **0.31 s** |
-| Eight | 978 | 31,026 | **0.27 s** |
 
 ## Limits
 
-- One machine, two days. We have not run it on other V100 boards.
+- One machine, one day. We have not run it on other V100 boards.
 - As in 1CatRT, the history of a chat and the activations are FP16. The weights are Meta's 4 bits, unchanged.
 - We did not test the model's answers for quality. Meta's figures are on [its page](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4).
 - No login unless you start it with `--api-key`, and no TLS. It listens on this machine only.
 - One card has room for 87,888 tokens of chat in all and is set to four chats at once. Eight do not fit beside the pictures' part of the model; without it they do (`ONECAT_VISION=0`, [RUNNING.md](RUNNING.md#settings)).
-- Eight cards as one server read faster but do not write faster than four.
 
 ## Compared with 1CatRT
 
@@ -273,7 +258,7 @@ On one card the release does not start with the part that reads pictures, so its
 | 4 chats together | **404** | 342 | 730 |  |
 | 8 chats together | **621** | 534 | 786 |  |
 
-The last two columns are not ours, and neither page says what the cards were allowed to draw. They keep the history of a chat in 8 bits, we in 16, and they wrote other texts, which decides how many drafts are kept. The fair comparison is the one above; these show what the release does elsewhere. For one card and for eight we found no published figure of 1CatRT. Every number is in [docs/results/published.json](docs/results/published.json) with its source.
+The last two columns are not ours, and neither page says what the cards were allowed to draw. They keep the history of a chat in 8 bits, we in 16, and they wrote other texts, which decides how many drafts are kept. The fair comparison is the one above; these show what the release does elsewhere. For one card we found no published figure of 1CatRT. Every number is in [docs/results/published.json](docs/results/published.json) with its source.
 
 ### The same answers
 
