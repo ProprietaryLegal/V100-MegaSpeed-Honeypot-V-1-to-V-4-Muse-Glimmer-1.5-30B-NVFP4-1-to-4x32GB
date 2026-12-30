@@ -6,7 +6,7 @@
 
 The number is the number of cards. Until December 28, 2026 its name had no number. Old links lead here.
 
-**Since December 29, 2026 this model also runs on [our own engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine), on one, two or four cards.** Start there. This page is the build on 1CatRT.
+**Since December 29, 2026 this model also runs on [our own engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine), on one, two or four cards.** In [version 4](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine/commit/9cdbe89b6404a3c82061090f5bd7124bf577c502), set `PICTURES=1` when you start `scripts/muse.sh` to read pictures. The [engine measurements](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine#how-fast) are from December 29. This page is the build on 1CatRT.
 
 **Four cards write one chat at 240 to 460 tokens a second, 16 chats together at 1,270, and read a prompt at up to 4,900.** One card is enough to run it.
 
