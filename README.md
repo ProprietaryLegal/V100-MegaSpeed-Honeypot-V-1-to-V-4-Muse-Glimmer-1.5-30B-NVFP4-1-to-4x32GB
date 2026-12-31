@@ -1,12 +1,56 @@
 # V100 Megaspeed Honeypot V-1 to V-4: Muse Glimmer 1.5 30B
 
-![V100 Megaspeed Honeypot V-1 to V-4, Muse Glimmer 1.5 on one, two or four V100s: four cards read a 30K prompt at 4,602 tokens a second, write 380 on code in one chat, have room for 1.7 million tokens of chats, and a next turn begins after 0.31 seconds](docs/img/banner.png)
+![V100 Megaspeed Honeypot V-1 to V-4, Muse Glimmer 1.5 on one, two or four V100s: four cards read a 30K prompt at 4,612 tokens a second, write 399 on code in one chat, have room for 2.8 million tokens of chats, and a next turn begins after 0.26 seconds](docs/img/banner.png)
 
 **Meta's 30B model on one, two or four Tesla V100s from 2018** · Nick Mermiges, Esq., [PLI Labs](https://proprietarylegal.com/labs.html)
 
 The number is the number of cards. Until December 28, 2026 its name had no number. Old links lead here.
 
-**Since December 29, 2026 this model also runs on [our own engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine), on one, two or four cards.** In [version 4](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine/commit/9cdbe89b6404a3c82061090f5bd7124bf577c502), set `PICTURES=1` when you start `scripts/muse.sh` to read pictures. The [engine measurements](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine#how-fast) are from December 29. This page is the build on 1CatRT.
+**This build runs on our own engine**, the [V100 Megaspeed Honeypot engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine): one program in Rust with CUDA kernels for the V100, and no Python while it serves. It reads text and pictures, calls tools, gives structured output, and answers over the OpenAI and Anthropic protocols. The weights are [our own 4 bits](https://huggingface.co/ProprietaryLegal/Muse-Glimmer-1.5-30B-Megaspeed-Honeypot-NVFP4), rounded from Meta's 16-bit original, with Meta's drafter. The [earlier package](#the-package-on-1catrt), on 1CatAI's engine, stays below with its own figures.
+
+## Run it
+
+```bash
+git clone https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine.git honeypot
+cd honeypot
+scripts/muse.sh 0                  # one card, as nvidia-smi numbers it
+scripts/muse.sh 0 1                # or two, linked by NVLink
+scripts/muse.sh 0 1 2 3            # or four, linked by NVLink
+```
+
+Choose one of the three. The script builds the engine, fetches the weights (19 GB), checks every file, packs them for your cards and starts the server on 127.0.0.1:8000. Put `PICTURES=1` in front to read pictures.
+
+You need Linux on x86-64, V100 cards with 32 GB, NVIDIA driver 570 to 580, the [CUDA 12.8 toolkit](https://developer.nvidia.com/cuda-12-8-0-download-archive), g++ 13, Rust with `rustup`, 24 GB of free memory and 45 to 60 GB of disk (80 to 102 GB for the BF16-INT8 weights below). [Everything it needs](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine#run-it) · [Files and settings](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine/blob/main/crates/muse/README.md) · [Asking it over HTTP](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine/blob/main/docs/http.md)
+
+## Speed
+
+| Cards | Reads 1K | 8K | 30K | Writes code | Prose | Legal text | Four chats | Next turn | Room for chats |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **1** | 1,442 | 1,342 | 1,273 | **123** | 96 | 117 | 320 | 0.93 s | 558,912 |
+| **2** | 2,650 | 2,480 | 2,349 | **238** | 184 | 224 | 579 | 0.51 s | 2,398,016 |
+| **4** | 5,063 | 4,874 | 4,612 | **399** | 310 | 374 | 982 | 0.26 s | 2,807,680 |
+
+Tokens a second, over HTTP, December 30, 2026; each speed and time is the median of two runs. V100-SXM2 32 GB, 185 W a card, memory at 877 MHz on one card and 1,053 MHz on two and four. Writing: one chat of about 1,000 tokens at temperature 0 and low reasoning effort. Four chats: about 4,000 tokens in each, temperature 1, their speeds added up. Next turn: about 900 new tokens after 30,000. Room: tokens of all chats together, with pictures on. [How it was measured, and the same with Meta's weights](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine/blob/main/crates/muse/README.md#http-measurements).
+
+## Which weights
+
+| Weights | Cards | Same next word as Meta's 16-bit original | Start it with |
+|---|---|---:|---|
+| [Our NVFP4](https://huggingface.co/ProprietaryLegal/Muse-Glimmer-1.5-30B-Megaspeed-Honeypot-NVFP4), the default | 1, 2, 4 | 95.48 % | `scripts/muse.sh 0` |
+| [Our BF16-INT8](https://huggingface.co/ProprietaryLegal/Muse-Glimmer-1.5-30B-Megaspeed-Honeypot-BF16-INT8), the closest | 2, 4 | 99.5 % | `WEIGHTS=exact scripts/muse.sh 0 1` |
+| [Meta's NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4) | 1, 2, 4 | 94.35 % | `WEIGHTS=maker scripts/muse.sh 0` |
+
+BF16-INT8 on two cards reads 8,000 tokens at 2,181 tokens a second and writes code at 152; on four cards held to 16 GB each, 3,618 and 259. Both with 200 W a card and memory at 1,053 MHz, December 30, 2026. On 4,750 public test questions it got 92.1 % right, Meta's original 92.3 %.
+
+## Limits
+
+- One machine. Cards with 16 GB themselves are not tried.
+- Two or four cards that share the model need NVLink between them. Without it, `CARDS_EACH=1` gives each card the whole model (not with BF16-INT8, which needs two).
+- No login unless you set one, and no TLS. It listens on this machine only, unless you change that.
+
+## The package on 1CatRT
+
+This is our package on 1CatAI's engine, first released on December 28, 2026, with its own scripts, settings and measurements. The source, the scripts and the documents in this repository belong to it.
 
 **Four cards write one chat at 240 to 460 tokens a second, 16 chats together at 1,270, and read a prompt at up to 4,900.** One card is enough to run it.
 
@@ -16,7 +60,7 @@ The number is the number of cards. Until December 28, 2026 its name had no numbe
 | **Two** | **196** | **801** in 16 chats | **2,480** | 1,050,560 |
 | **Four** | **329** | **1,266** in 16 chats | **4,602** | 1,690,384 |
 
-One chat: the mean of prose, law, code and reasoning in a chat of about 1,000 tokens at temperature 1, the model's own setting. The picture above shows code at temperature 0.
+One chat: the mean of prose, law, code and reasoning in a chat of about 1,000 tokens at temperature 1, the model's own setting.
 
 This is Meta's [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4) in Meta's own NVFP4 weights with Meta's drafter, served by [1CatRT](https://github.com/1CatAI/1CatRT) with 23 switches on top, all but one of them ours. It reads text and pictures and calls tools.
 
@@ -29,7 +73,7 @@ This is Meta's [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Gl
   <img alt="Tokens a second in one chat by kind of text and length of the chat, on one, two and four cards" src="docs/img/writing-light.svg">
 </picture>
 
-## Run it
+### Run the package
 
 You need Linux on x86-64, one, two or four Tesla V100 with 32 GB (NVLink between them), 24 GB of free memory, 45 GB of disk, NVIDIA driver 525 to 580, the CUDA 12.8 toolkit, CMake, Ninja, g++ and Rust.
 
@@ -49,7 +93,7 @@ curl http://127.0.0.1:18052/v1/chat/completions -H 'Content-Type: application/js
 
 [RUNNING.md](RUNNING.md) has the single steps, several servers beside each other, and what to do when something fails.
 
-## What makes it faster
+### What makes it faster
 
 - **A layer reads its weights while the neighbours' results are still on their way.** An exchange and the multiply behind it are one program.
 - **The drafter is cut by columns over the cards**, and it ranks 202,048 words with a small table that is made from the model's own head.
@@ -60,11 +104,11 @@ curl http://127.0.0.1:18052/v1/chat/completions -H 'Content-Type: application/js
 
 [docs/kernels.md](docs/kernels.md) has all of them with their gains, and the ones that did not work.
 
-## Measurements
+### Measurements
 
 One machine, December 28, 2026, no other program on the cards. V100-SXM2-32GB, power limit 200 W a card, memory clock 1,053 MHz. A V100-SXM2 comes with a limit of 300 W. Every figure is the mean of two runs, and all of them are in [docs/results](docs/results). The prompts are source files of Python's standard library; none was read twice. `scripts/bench.sh` repeats it.
 
-### Writing in one chat
+#### Writing in one chat
 
 Answers of 500 tokens at `"reasoning_effort": "low"`. How many drafts are kept depends on the text. With its default, `xhigh`, the model first copies the text before the question into its thoughts, and copied words come out several times as fast; that is the next table, not this one.
 
@@ -93,7 +137,7 @@ Answers of 500 tokens at `"reasoning_effort": "low"`. How many drafts are kept d
 
 </details>
 
-### Repeating a passage of the chat
+#### Repeating a passage of the chat
 
 Tokens a second while the answer holds a passage of the chat, word for word.
 
@@ -102,7 +146,7 @@ Tokens a second while the answer holds a passage of the chat, word for word.
 | 1,398 | **282** | **572** | **933** |
 | 30,290 | **305** | **558** | **930** |
 
-### Several chats
+#### Several chats
 
 Each has 4,000 tokens before it writes. They write prose, law, code and reasoning by turns, so a single chat is prose. Temperature 1, the model's own setting.
 
@@ -124,7 +168,7 @@ Each has 4,000 tokens before it writes. They write prose, law, code and reasonin
 
 </details>
 
-### Reading a new prompt
+#### Reading a new prompt
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/reading-narrow-dark.svg">
@@ -145,7 +189,7 @@ Each has 4,000 tokens before it writes. They write prose, law, code and reasonin
 
 </details>
 
-### The next turn of a chat
+#### The next turn of a chat
 
 | Cards | New tokens | In a chat of | First word after |
 |---|---:|---:|---:|
@@ -153,7 +197,7 @@ Each has 4,000 tokens before it writes. They write prose, law, code and reasonin
 | Two | 978 | 31,068 | **0.53 s** |
 | Four | 978 | 31,068 | **0.31 s** |
 
-## Limits
+### Limits
 
 - One machine, one day. We have not run it on other V100 boards.
 - As in 1CatRT, the history of a chat and the activations are FP16. The weights are Meta's 4 bits, unchanged.
@@ -161,7 +205,7 @@ Each has 4,000 tokens before it writes. They write prose, law, code and reasonin
 - No login unless you start it with `--api-key`, and no TLS. It listens on this machine only.
 - One card has room for 87,888 tokens of chat in all and is set to four chats at once. Eight do not fit beside the pictures' part of the model; without it they do (`ONECAT_VISION=0`, [RUNNING.md](RUNNING.md#settings)).
 
-## Compared with 1CatRT
+### Compared with 1CatRT
 
 [1CatRT](https://github.com/1CatAI/1CatRT) v2.1.0, unchanged, answered the same questions on the same cards on the same day. **Both ran at the same power limit, 200 W a card.** (The files in docs/results hold one power reading a second; in a run of a second or two a single one can lie above the limit.)
 
@@ -238,7 +282,7 @@ On one card the release does not start with the part that reads pictures, so its
 
 </details>
 
-### The figures that 1Cat publishes
+#### The figures that 1Cat publishes
 
 | Tokens a second | This build | 1CatRT v2.1.0, same cards | 1CatRT v2.1.0, [1Cat's figures](https://1catai.com/results/2.1.0/) | 1CatRT v2.1.0, [a contributor's](https://github.com/1CatAI/1CatRT/issues/2177) |
 |---|---:|---:|---:|---:|
@@ -260,10 +304,12 @@ On one card the release does not start with the part that reads pictures, so its
 
 The last two columns are not ours, and neither page says what the cards were allowed to draw. They keep the history of a chat in 8 bits, we in 16, and they wrote other texts, which decides how many drafts are kept. The fair comparison is the one above; these show what the release does elsewhere. For one card we found no published figure of 1CatRT. Every number is in [docs/results/published.json](docs/results/published.json) with its source.
 
-### The same answers
+#### The same answers
 
 Our kernels add in another order in some places, so the last digits of a score can differ. We gave both servers 120 texts of 60 to 10,000 tokens on one, two and four cards. The next word was the same in all 360. The 64 words after it were the same in 120 of 120 on one card, 120 on two and 117 on four. 1CatRT against itself on another number of cards gives 119 or 120. `tools/next_word.py` repeats it.
 
 ## License
+
+Our engine is under the [Apache License 2.0](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine/blob/main/LICENSE). What follows is about this repository, the package on 1CatRT.
 
 1CatRT is under the [MIT + NO CLAUDE License](LICENSE) (MITNC-1.0), and so is this repository. Read Section 2 before you pass it on. The model and the drafter are Meta's, under the [Apache License 2.0](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/blob/main/LICENSE). See [NOTICE](NOTICE) and [CREDITS](CREDITS.md).

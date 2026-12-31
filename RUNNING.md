@@ -1,4 +1,6 @@
-# Run Muse Glimmer 1.5 30B on V100s
+# Running the package on 1CatRT
+
+For our own engine see [Run it](README.md#run-it). This page covers the package on 1CatRT.
 
 ## What you need
 

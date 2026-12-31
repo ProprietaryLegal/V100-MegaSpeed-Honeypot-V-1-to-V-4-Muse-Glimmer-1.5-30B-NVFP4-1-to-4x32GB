@@ -1,5 +1,9 @@
 # Changes
 
+## December 31, 2026: this build runs on our own engine
+
+- The README leads with the [V100 Megaspeed Honeypot engine](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine) and its figures of December 30. The package on 1CatRT stays below, unchanged.
+
 ## December 30, 2026: one, two and four cards
 
 - This build is for one, two and four cards now and is called **V100 Megaspeed Honeypot V-1 to V-4**. Eight cards are taken out of the pages, the settings and the scripts. The engine's source is the same.

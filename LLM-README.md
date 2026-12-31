@@ -1,5 +1,7 @@
 # For an agent that works on this build
 
+This page is about the package on 1CatRT in this repository. Our own engine, which the README leads with, has [its own](https://github.com/ProprietaryLegal/V100-MegaSpeed-Honeypot-Engine).
+
 The engine is in `engine/`, 1CatRT with our changes on top. The first commit of this repository is 1CatRT as published, so `git diff $(git rev-list --max-parents=0 HEAD) HEAD -- engine` shows all that we changed. Upstream's own rules for the code are in `engine/AGENTS.md` and `engine/docs/contributing/`.
 
 ## The model in one paragraph
